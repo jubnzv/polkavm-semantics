@@ -12,22 +12,22 @@ def Exit.keepsGoing : Exit → Bool
   | .cont | .host _ => true
   | _ => false
 
-/-- A host call's exit (GP ~782). -/
+/-- A host call's exit (GP ~784). -/
 inductive HostExit | cont | panic | oog
   deriving DecidableEq, Repr, Inhabited
 
-/-- 𝕏 (GP ~782): `f(h, ϱ, ω, μ, x) = (ε, ϱ', ω', μ', x')`. -/
+/-- 𝕏 (GP ~784): `f(h, ϱ, ω, μ, x) = (ε, ϱ', ω', μ', x')`. -/
 abbrev HostFn (X : Type) :=
   Val → Int → (Reg → Val) → Mem → X → HostExit × Int × (Reg → Val) × Mem × X
 
-/-- Ψ_M's result (GP ~857). -/
+/-- Ψ_M's result (GP ~861). -/
 inductive Output | ok (o : Array UInt8) | panic | oog
   deriving DecidableEq, Repr, Inhabited
 
 /-- The per-model interface. -/
 class PvmModel where
   isa     : Isa
-  /-- Gas cost of the basic block starting at `pc` (GP `ϱ^Δ`, ~998). -/
+  /-- Gas cost of the basic block starting at `pc` (GP `ϱ^Δ`, ~1002). -/
   gasCost : Program → Addr → Nat
   /-- Execute one decoded instruction: produce the exit reason and posterior state.
       Responsible for control-flow validity, memory faults, and the pc update. -/
@@ -64,26 +64,28 @@ def step (p : Program) (s : State) : Exit × State :=
       let reset := instr.isTerminator && e.keepsGoing
       (e, { s₂ with charged := !reset })
 
-/-- Ψ (GP ~37) with fuel: `halt` and `panic` give ı = 0, other exits the prior ı, ω and μ. -/
+/-- Ψ (GP ~37) with fuel: `halt` and `panic` give ı = 0 and clear the charged flag, other exits
+    keep the prior ı, ω and μ. -/
 def loop (p : Program) : Nat → State → Exit × State
   | 0,      s => (.cont, s)
   | fuel+1, s =>
     match step p s with
     | (.cont,  s') => loop p fuel s'
-    | (.halt,  s') => (.halt, { s' with pc := 0 })
-    | (.panic, s') => (.panic, { s' with pc := 0 })
+    | (.halt,  s') => (.halt, { s' with pc := 0, charged := false })
+    | (.panic, s') => (.panic, { s' with pc := 0, charged := false })
     | (e,      s') => (e, { s' with pc := s.pc, regs := s.regs, mem := s.mem })
 
-/-- Ψ; `cont` means the fuel ran out. v_blob (GP ~49) does not depend on ı, so it is tested once. -/
+/-- Ψ; `cont` means the fuel ran out. v_blob (GP ~50) does not depend on ı, so it is tested once. -/
 def run (p : Program) (fuel : Nat) (s : State) : Exit × State :=
-  if fuel == 0 || M.isa.valid p then loop p fuel s else (.panic, { s with pc := 0 })
+  if fuel == 0 || M.isa.valid p then loop p fuel s
+  else (.panic, { s with pc := 0, charged := false })
 
 /-- Ψ on a program blob (GP ~45): a blob `deblob` rejects panics on the first step. -/
 def runBlob (deblob : Array UInt8 → Option Program) (b : Array UInt8) (fuel : Nat)
     (s : State) : Exit × State :=
   match deblob b with
   | some p => run p fuel s
-  | none   => if fuel == 0 then (.cont, s) else (.panic, { s with pc := 0 })
+  | none   => if fuel == 0 then (.cont, s) else (.panic, { s with pc := 0, charged := false })
 
 /-- What `run_ne_cont` needs of a model and a program. -/
 structure Progress (p : Program) (K : Nat) : Prop where
@@ -170,9 +172,12 @@ theorem run_ne_cont {p : Program} {K fuel : Nat} {s : State} (h : Progress p K)
     omega
   · simp
 
-theorem run_halt_panic_pc {p : Program} {fuel : Nat} {s : State}
-    (h : (run p fuel s).1 = .halt ∨ (run p fuel s).1 = .panic) : (run p fuel s).2.pc = 0 := by
-  have : ∀ f s, (loop p f s).1 = .halt ∨ (loop p f s).1 = .panic → (loop p f s).2.pc = 0 := by
+/-- Ψ (GP ~41): `halt` and `panic` give ı = 0 and `⊥` for the charged flag. -/
+theorem run_halt_panic {p : Program} {fuel : Nat} {s : State}
+    (h : (run p fuel s).1 = .halt ∨ (run p fuel s).1 = .panic) :
+    (run p fuel s).2.pc = 0 ∧ (run p fuel s).2.charged = false := by
+  have : ∀ f s, (loop p f s).1 = .halt ∨ (loop p f s).1 = .panic →
+      (loop p f s).2.pc = 0 ∧ (loop p f s).2.charged = false := by
     intro f
     induction f with
     | zero => simp [loop]
@@ -184,7 +189,34 @@ theorem run_halt_panic_pc {p : Program} {fuel : Nat} {s : State}
   unfold run at h ⊢
   split <;> simp_all
 
-/-- Ψ_H^* (GP ~756); `cont` means `calls` or `fuel` ran out. -/
+/-- Ψ with no fuel takes no step. -/
+theorem run_zero (p : Program) (s : State) : run p 0 s = (.cont, s) := by
+  simp [run, loop]
+
+/-- Ψ (GP ~46): a program failing v_blob panics on its first step with ξ unchanged. -/
+theorem run_invalid {p : Program} {fuel : Nat} (s : State) (hv : M.isa.valid p = false)
+    (hf : 0 < fuel) : run p fuel s = (.panic, { s with pc := 0, charged := false }) := by
+  simp [run, hv, show fuel ≠ 0 by omega]
+
+theorem run_valid {p : Program} (fuel : Nat) (s : State) (hv : M.isa.valid p = true) :
+    run p fuel s = loop p fuel s := by
+  simp [run, hv]
+
+theorem runBlob_some {deblob : Array UInt8 → Option Program} {b : Array UInt8} {p : Program}
+    (fuel : Nat) (s : State) (h : deblob b = some p) : runBlob deblob b fuel s = run p fuel s := by
+  simp [runBlob, h]
+
+/-- Ψ (GP ~46): a blob deblob rejects panics on its first step with ξ unchanged. -/
+theorem runBlob_none {deblob : Array UInt8 → Option Program} {b : Array UInt8} {fuel : Nat}
+    (s : State) (h : deblob b = none) (hf : 0 < fuel) :
+    runBlob deblob b fuel s = (.panic, { s with pc := 0, charged := false }) := by
+  simp [runBlob, h, show fuel ≠ 0 by omega]
+
+theorem runBlob_zero (deblob : Array UInt8 → Option Program) (b : Array UInt8) (s : State) :
+    runBlob deblob b 0 s = (.cont, s) := by
+  cases h : deblob b <;> simp [runBlob, h, run_zero]
+
+/-- Ψ_H^* (GP ~758); `cont` means `calls` or `fuel` ran out. -/
 def runHost {X : Type} (p : Program) (fuel : Nat) (f : HostFn X) :
     Nat → State → X → Exit × State × X
   | 0,         s, x => (.cont, s, x)
@@ -199,7 +231,7 @@ def runHost {X : Type} (p : Program) (fuel : Nat) (f : HostFn X) :
       | (.oog, g, r, m, x')   => (.oog, { s' with gas := g, regs := r, mem := m }, x')
     | (e, s') => (e, s', x)
 
-/-- Ψ_H handles every host call itself (GP ~787). -/
+/-- Ψ_H handles every host call itself (GP ~789). -/
 theorem runHost_ne_host {X : Type} {p : Program} {fuel : Nat} {f : HostFn X} (h : Val) :
     ∀ n s x, (runHost p fuel f n s x).1 ≠ .host h
   | 0, _, _ => by simp [runHost]
@@ -214,7 +246,7 @@ theorem runHost_ne_host {X : Type} {p : Program} {fuel : Nat} {f : HostFn X} (h 
       all_goals simp
     | _ => simp
 
-/-- Ψ_M (GP ~857) with `y` for `Y`; `none` means `fuel` or `calls` ran out. -/
+/-- Ψ_M (GP ~861) with `y` for `Y`; `none` means `fuel` or `calls` ran out. -/
 def runArgs {X : Type} (deblob : Array UInt8 → Option Program)
     (y : Array UInt8 → Array UInt8 → Option (Array UInt8 × (Reg → Val) × Mem))
     (b : Array UInt8) (pc : Addr) (gas : Nat) (a : Array UInt8) (f : HostFn X) (x : X)
@@ -307,7 +339,7 @@ theorem runHost_gas {X : Type} {fuel : Nat} {f : HostFn X}
 
 end Gas
 
-/-- `0 ≤ u ≤ ϱ` (GP ~881) when no instruction or host call raises ξ or takes it below 0. -/
+/-- `0 ≤ u ≤ ϱ` (GP ~885) when no instruction or host call raises ξ or takes it below 0. -/
 theorem runArgs_gas {X : Type} {deblob : Array UInt8 → Option Program}
     {y : Array UInt8 → Array UInt8 → Option (Array UInt8 × (Reg → Val) × Mem)}
     {b : Array UInt8} {pc : Addr} {gas : Nat} {a : Array UInt8} {f : HostFn X} {x x' : X}

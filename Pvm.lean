@@ -7,3 +7,13 @@ import Pvm.Spec
 import Pvm.Isa.Revive
 import Pvm.Isa.L64
 import Pvm.Fuel
+import Pvm.Vectors.Codec
+import Pvm.Vectors.Init
+import Pvm.Vectors.Host
+import Pvm.Vectors.Run
+import Pvm.Vectors.Opcodes
+import Pvm.Vectors.Revive
+import Pvm.Vectors.Decode
+import Pvm.Vectors.L64
+import Pvm.Vectors.Alu
+import Pvm.Vectors.MemCtl

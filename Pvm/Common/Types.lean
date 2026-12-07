@@ -20,8 +20,13 @@ def pageShift : Nat  := 12
 def pageSize  : Nat  := 4096          -- Z_P
 def zoneSize  : Nat  := 65536         -- Z_Z = 2^16
 def inputSize : Nat  := 16777216      -- Z_I = 2^24
+def maxCode   : Nat  := 33554432      -- Z_C = 2^25
+def maxJumps  : Nat  := 16777216      -- Z_J = 2^24
 def haltAddr  : Addr := 0xFFFF0000    -- 2^32 - 2^16 (a djump here ⇒ halt)
 def dynAlign  : Nat  := 2             -- dynamic-jump alignment factor
+
+example : maxCode = 2 ^ 25 := by decide
+example : maxJumps = 2 ^ 24 := by decide
 
 /-- Per-page access permission. Absence of `r`/`w` ⇒ the page is unmapped. -/
 inductive Access | inaccessible | r | w
@@ -48,7 +53,7 @@ structure Mem where
 @[inline] def Mem.writeByte (m : Mem) (a : Addr) (b : UInt8) : Mem :=
   { m with value := fun a' => if a' = a then b else m.value a' }
 
-/-- `ℕ_{a..+n} ⊆ V_μ` (GP ~871); no index from 2^32 up has a page. -/
+/-- `ℕ_{a..+n} ⊆ V_μ` (GP ~875); no index from 2^32 up has a page. -/
 def Mem.readable (m : Mem) (a n : Nat) : Bool :=
   n == 0 || a + n ≤ 2 ^ 32 &&
     (List.range' (a / pageSize) ((a + n - 1) / pageSize + 1 - a / pageSize)).all
@@ -71,8 +76,8 @@ structure State where
 @[inline] def State.setReg (s : State) (r : Reg) (v : Val) : State :=
   { s with regs := fun r' => if r' = r then v else s.regs r' }
 
-/-- The dynamic jump table `j` (GP ~52): `len` entries, `entries` then zeros. With `z = 0` every
-    entry is `E₀ = []`, so the blob does not bound `len`. -/
+/-- The dynamic jump table `j` (GP ~53): `len` entries, `entries` then zeros. With `z = 0` every
+    entry is `E₀ = []`, so only `Z_J` bounds `len`. -/
 structure JumpTable where
   len     : Nat
   entries : Array Val

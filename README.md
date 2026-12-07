@@ -1,5 +1,5 @@
 # PolkaVM semantics
-This repository contains an executable small-step semantics based on the [Graypaper](https://github.com/gavofyork/graypaper/) 0.8.0 (commit `e537514`).
+This repository contains an executable small-step semantics based on the [Graypaper](https://github.com/gavofyork/graypaper/) 0.8.1 (tag `v0.8.1`, commit `b7044ad`).
 
 Supported ISA:
 * [ReviveV1](./Pvm/Isa/Revive.lean)
@@ -10,7 +10,7 @@ Supported ISA:
 ## Scope
 Deliberately simplified or omitted:
 
-* **Program validation** -- none for Latest64: GP 0.8.0 defines no container or `v_blob` for it.
+* **Program validation** -- none for Latest64: GP 0.8.1 defines no container or `v_blob` for it.
 * **Host functions** -- only `grow_heap`.
 * **Execution** -- fuel-bounded; `cont` means fuel ran out.
 * **`memset`, `sbrk`** -- not modelled.

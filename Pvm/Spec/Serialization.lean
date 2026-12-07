@@ -51,4 +51,12 @@ def bitsAt (b : Array UInt8) (i n : Nat) : Option (Array Bool × Nat) := do
   guard (encBits k == o.toList)
   pure (k.toArray, m)
 
+theorem octetsAt_size {b o : Array UInt8} {i l n : Nat} (h : octetsAt b i l = some (o, n)) :
+    o.size = l := by
+  simp only [octetsAt] at h
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    rw [← h.1, Array.size_extract]; omega
+  · simp at h
+
 end Pvm.Spec

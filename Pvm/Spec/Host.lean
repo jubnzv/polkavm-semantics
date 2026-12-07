@@ -39,7 +39,7 @@ theorem growHeap_gas {X : Type} (sec : Sections) (g : Int) (r : Reg → Val) (m 
     (h0 : 0 ≤ g) : 0 ≤ (growHeap sec g r m x).2.1 ∧ (growHeap sec g r m x).2.1 ≤ g :=
   charge_gas h0
 
-/-- `runArgs_gas` for the spec model (GP ~881). -/
+/-- `runArgs_gas` for the spec model (GP ~885). -/
 theorem runArgs_gas {X : Type} (d : Isa) {deblob : Array UInt8 → Option Program}
     {b args : Array UInt8} {pc : Addr} {gas : Nat} {f : HostFn X} {x x' : X} {fuel calls : Nat}
     {u : Int} {o : Output}

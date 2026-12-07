@@ -153,7 +153,7 @@ inductive Instr
   | minU            (a b d : Reg)
   deriving DecidableEq, Repr, Inhabited
 
-/-- T (GP ~108). -/
+/-- T (GP ~110). -/
 def Instr.isTerminator : Instr → Bool
   | .trap | .fallthrough
   | .jump _ | .jumpInd _ _

@@ -1,5 +1,5 @@
 /-
-Spec model — loads/stores and ε^μ (~171–180), with the `< 2^16 ⇒ panic` rule (~168).
+Spec model — loads/stores and ε^μ (~173–182), with the `< 2^16 ⇒ panic` rule (~170).
 On fault/panic the PRIOR state is returned. On `cont` the Model advances the pc.
 -/
 import Pvm.Common.Ast
@@ -8,24 +8,24 @@ import Pvm.Spec.Operands
 namespace Pvm.Spec
 open Pvm
 
-/-! ## ε^μ — memory-access exception (GP ~168, ~171–180) -/
+/-! ## ε^μ — memory-access exception (GP ~170, ~173–182) -/
 
--- GP access per page is W, R or ∅: readable(μ) = {R, W}, writable(μ) = {W} (overview.tex ~178).
+-- GP access per page is W, R or ∅: readable(μ) = {R, W}, writable(μ) = {W} (overview.tex ~180).
 def isReadable : Access → Bool | .r => true | .w => true | .inaccessible => false
 def isWritable : Access → Bool | .w => true | _ => false
 
--- GP ~168 (and the TODO #446 atop pvm.tex): an index below 2^16 is ALWAYS inaccessible,
+-- GP ~170 (and the TODO #446 atop pvm.tex): an index below 2^16 is ALWAYS inaccessible,
 -- regardless of the page tag, so it lands in 𝐱 and, being lowest, forces a panic.
--- GP ~178: μ is CYCLIC (μ^↺), so the constituent indices 𝐫/𝐰 are RAW (unwrapped) naturals
+-- GP ~180: μ is CYCLIC (μ^↺), so the constituent indices 𝐫/𝐰 are RAW (unwrapped) naturals
 -- {A, A+1, …} (A+i may reach 2^32). Accessibility is looked up at the cyclic address (x mod 2^32),
 -- but the index kept in 𝐱 is the RAW x — `min(𝐱)` is over raw indices, reduced mod 2^32 only at the
--- panic/fault test (GP eq. ~175–178).
+-- panic/fault test (GP eq. ~177–180).
 def addrBadRead (m : Mem) (x : Nat) : Bool :=
   x % 2 ^ 32 < zoneSize || !(isReadable (m.accessAt (BitVec.ofNat 32 x)))
 def addrBadWrite (m : Mem) (x : Nat) : Bool :=
   x % 2 ^ 32 < zoneSize || !(isWritable (m.accessAt (BitVec.ofNat 32 x)))
 
-/-- GP ε^μ (~171–180). `reads`/`writes` are the RAW constituent byte indices (GP 𝐫/𝐰; cyclic μ, so
+/-- GP ε^μ (~173–182). `reads`/`writes` are the RAW constituent byte indices (GP 𝐫/𝐰; cyclic μ, so
     an index may be ≥ 2^32). The lowest bad index decides panic-vs-fault, reduced mod 2^32 only at
     the test — NOT per byte. `.cont` ⇒ access permitted; otherwise the panic/fault to surface. -/
 def emu (m : Mem) (reads writes : List Nat) : Exit :=

@@ -1,9 +1,9 @@
 /-
 Spec model — standard program initialization `Y` (Graypaper ~789, `sec:standardprograminit`).
 
-`Y(𝐩, 𝐚)` splits the JAM blob into ro data `o`, rw data `w`, heap pages `z`, stack bytes `s` and the
-PVM blob (eq:conditions ~802), then lays out RAM (eq:memlayout ~810) and registers
-(eq:registers ~844).
+`Y(𝐩, 𝐚)` splits the JAM blob into metadata `m`, ro data `o`, rw data `w`, heap pages `z`, stack
+bytes `s` and the PVM blob (eq:jamblobformat ~806, eq:ramlayoutfits ~810), then lays out RAM
+(eq:memlayout ~813) and registers (eq:registers ~847).
 -/
 import Pvm.Spec.Serialization
 
@@ -13,9 +13,9 @@ open Pvm
 /-- 2^32 — the address-space size (GP RAM is indexed mod 2^32). -/
 def addrSpace : Nat := 4294967296
 
-/-- GP `rnp` (~806): round up to the nearest `Z_P` (page) boundary. -/
+/-- GP `rnp` (~808): round up to the nearest `Z_P` (page) boundary. -/
 def pageRound (x : Nat) : Nat := pageSize * ((x + pageSize - 1) / pageSize)
-/-- GP `rnq` (~806): round up to the nearest `Z_Z` (zone) boundary. -/
+/-- GP `rnq` (~808): round up to the nearest `Z_Z` (zone) boundary. -/
 def zoneRound (x : Nat) : Nat := zoneSize * ((x + zoneSize - 1) / zoneSize)
 
 /-- The JAM blob's parts: ro data `o`, rw data `w`, heap pages `z`, stack bytes `s`, PVM blob. -/
@@ -27,10 +27,13 @@ structure Sections where
   code  : Array UInt8 := #[]   -- the PVM blob
   deriving Inhabited
 
-/-- `E₃(|o|) ⌢ E₃(|w|) ⌢ E₂(z) ⌢ E₃(s) ⌢ o ⌢ w ⌢ E₄(|p|) ⌢ p` (GP ~802). The lengths are fixed-width,
-    so a split that exists is the only one. -/
+/-- `E(↕m) ⌢ E₃(|o|) ⌢ E₃(|w|) ⌢ E₂(z) ⌢ E₃(s) ⌢ o ⌢ w ⌢ E₄(|p|) ⌢ p` (GP eq:jamblobformat ~806).
+    `E(|m|)` is canonical and the other lengths fixed-width, so a split that exists is the only
+    one. `Y` drops the opaque `m`. -/
 def sectionsAt (b : Array UInt8) : Option Sections := do
-  let (lo, i) ← fixedAt b 0 3
+  let (lm, i) ← natAt b 0
+  let (_, i) ← octetsAt b i lm
+  let (lo, i) ← fixedAt b i 3
   let (lw, i) ← fixedAt b i 3
   let (z, i) ← fixedAt b i 2
   let (s, i) ← fixedAt b i 3
@@ -41,12 +44,12 @@ def sectionsAt (b : Array UInt8) : Option Sections := do
   guard (i = b.size)
   pure { ro := o, rw := w, heap := z, stack := s, code := p }
 
-/-- `5Z_Z + rnq(|o|) + rnq(|w| + zZ_P) + rnq(s) + Z_I ≤ 2^32` (GP ~807). -/
+/-- `5Z_Z + rnq(|o|) + rnq(|w| + zZ_P) + rnq(s) + Z_I ≤ 2^32` (GP eq:ramlayoutfits ~810). -/
 def Sections.fits (sec : Sections) : Bool :=
   5 * zoneSize + zoneRound sec.ro.size + zoneRound (sec.rw.size + sec.heap * pageSize) +
     zoneRound sec.stack + inputSize ≤ addrSpace
 
-/-! ## Region boundaries (GP eq:memlayout ~810) -/
+/-! ## Region boundaries (GP eq:memlayout ~813) -/
 
 def roBase    : Nat := zoneSize                                        -- Z_Z
 def rwBase    (sec : Sections) : Nat := 2 * zoneSize + zoneRound sec.ro.size
@@ -55,7 +58,7 @@ def stackEnd  : Nat := addrSpace - 2 * zoneSize - inputSize            -- = SP (
 def stackBase (sec : Sections) : Nat := stackEnd - pageRound sec.stack
 def argBase   : Nat := addrSpace - zoneSize - inputSize               -- = A0 (R7)
 
-/-! ## Initial registers (GP eq:registers ~844) -/
+/-! ## Initial registers (GP eq:registers ~847) -/
 
 def raInit : Nat := addrSpace - zoneSize                  -- 2^32 - 2^16 = 0xFFFF0000
 def spInit : Nat := addrSpace - 2 * zoneSize - inputSize  -- 0xFEFE0000
@@ -92,15 +95,15 @@ def stdInitAccess (sec : Sections) (args : Array UInt8) (pg : Addr) : Access :=
 def stdInitMem (sec : Sections) (args : Array UInt8) : Mem :=
   { value := stdInitValue sec args, access := stdInitAccess sec args }
 
-/-- `Y` (GP ~797): the PVM blob, `ω` and `μ`, or `∅` when no split satisfies eq:conditions. `𝐚` is
-    `𝔹_{:Z_I}`; a longer one is outside `Y`'s domain and gives `∅`. -/
+/-- `Y` (GP ~799): the PVM blob, `ω` and `μ`, or `∅` when no split satisfies eq:jamblobformat and
+    eq:ramlayoutfits. `𝐚` is `𝔹_{:Z_I}`; a longer one is outside `Y`'s domain and gives `∅`. -/
 def Y (b args : Array UInt8) : Option (Array UInt8 × (Reg → Val) × Mem) := do
   guard (args.size ≤ inputSize)
   let sec ← sectionsAt b
   guard sec.fits
   pure (sec.code, stdInitRegs args.size, stdInitMem sec args)
 
-/-- `Y`'s `ω` and `μ` as a machine state at `initPc` (gas/charged come from Ψ_M, GP ~857). -/
+/-- `Y`'s `ω` and `μ` as a machine state at `initPc` (gas/charged come from Ψ_M, GP ~861). -/
 def stdInit (sec : Sections) (args : Array UInt8) (initPc : Addr) (gas : Int) : State :=
   { pc := initPc, gas := gas, charged := false,
     regs := stdInitRegs args.size, mem := stdInitMem sec args }
@@ -127,19 +130,11 @@ theorem fixedAt_lt {b : Array UInt8} {i l x n : Nat} (h : fixedAt b i l = some (
     exact ⟨by rwa [show min (i + l) b.size - i = l by omega] at this, rfl⟩
   · simp at h
 
-theorem octetsAt_size {b o : Array UInt8} {i l n : Nat} (h : octetsAt b i l = some (o, n)) :
-    o.size = l := by
-  simp only [octetsAt] at h
-  split at h
-  · simp only [Option.some.injEq, Prod.mk.injEq] at h
-    rw [← h.1, Array.size_extract]; omega
-  · simp at h
-
-/-- eq:conditions' bound (GP ~807) never fails: the length fields are too narrow to reach it. -/
+/-- eq:ramlayoutfits (GP ~810) never fails: the length fields are too narrow to reach it. -/
 theorem sectionsAt_fits {b : Array UInt8} {sec : Sections} (h : sectionsAt b = some sec) :
     sec.fits := by
   simp only [sectionsAt, bind, Option.bind_eq_some_iff, pure, guard] at h
-  obtain ⟨⟨lo, i₁⟩, h₁, ⟨lw, i₂⟩, h₂, ⟨z, i₃⟩, h₃, ⟨s, i₄⟩, h₄, ⟨o, i₅⟩, h₅, ⟨w, i₆⟩, h₆,
+  obtain ⟨⟨lm, i₀⟩, -, ⟨m, i₀'⟩, -, ⟨lo, i₁⟩, h₁, ⟨lw, i₂⟩, h₂, ⟨z, i₃⟩, h₃, ⟨s, i₄⟩, h₄, ⟨o, i₅⟩, h₅, ⟨w, i₆⟩, h₆,
     ⟨lp, i₇⟩, h₇, ⟨p, i₈⟩, h₈, h⟩ := h
   split at h
   · obtain ⟨_, _, h⟩ := h
@@ -153,7 +148,7 @@ theorem sectionsAt_fits {b : Array UInt8} {sec : Sections} (h : sectionsAt b = s
     omega
   · simp at h
 
--- GP eq:registers (~844).
+-- GP eq:registers (~847).
 example : raInit = 0xFFFF0000 := by decide
 example : spInit = 0xFEFE0000 := by decide
 example : a0Init = 0xFEFF0000 := by decide

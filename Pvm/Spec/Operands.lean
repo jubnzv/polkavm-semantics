@@ -74,36 +74,36 @@ def threeReg (p : Program) (x : Site) : Reg × Reg × Reg :=
 
 /-- An operand group bound to the mnemonic it builds. -/
 abbrev Op := Option (Program → Site → Instr)
--- GP ~281
+-- GP ~283
 def g0 (c : Instr) : Op := some fun _ _ => c
--- GP ~297
+-- GP ~299
 def gI (f : Val → Instr) : Op := some fun p x => f (oneImm p x)
--- GP ~315
+-- GP ~317
 def gRE (f : Reg → Val → Instr) : Op := some fun p x => let (a, v) := regExtImm p x; f a v
--- GP ~332
+-- GP ~334
 def gII (f : Val → Val → Instr) : Op := some fun p x => let (u, v) := twoImm p x; f u v
--- GP ~355
+-- GP ~357
 def gO (f : Val → Instr) : Op := some fun p x => f (oneOffset p x)
--- GP ~373
+-- GP ~375
 def gRI (f : Reg → Val → Instr) : Op := some fun p x => let (a, v) := regImm p x; f a v
--- GP ~406
+-- GP ~408
 def gRII (f : Reg → Val → Val → Instr) : Op :=
   some fun p x => let (a, u, v) := regTwoImm p x; f a u v
--- GP ~432
+-- GP ~434
 def gRIO (f : Reg → Val → Val → Instr) : Op :=
   some fun p x => let (a, u, v) := regImmOffset p x; f a u v
--- GP ~465
+-- GP ~467
 def gRR (f : Reg → Reg → Instr) : Op := some fun p x => let (d, a) := twoReg p x; f d a
--- GP ~498
+-- GP ~500
 def gRRI (f : Reg → Reg → Val → Instr) : Op :=
   some fun p x => let (a, b, v) := twoRegImm p x; f a b v
--- GP ~570
+-- GP ~572
 def gRRO (f : Reg → Reg → Val → Instr) : Op :=
   some fun p x => let (a, b, v) := twoRegOffset p x; f a b v
--- GP ~599
+-- GP ~601
 def gRRII (f : Reg → Reg → Val → Val → Instr) : Op :=
   some fun p x => let (a, b, u, v) := twoRegTwoImm p x; f a b u v
--- GP ~629
+-- GP ~631
 def gRRR (f : Reg → Reg → Reg → Instr) : Op :=
   some fun p x => let (a, b, d) := threeReg p x; f a b d
 

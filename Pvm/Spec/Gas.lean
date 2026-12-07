@@ -1,15 +1,15 @@
 /-
-Spec model — gasCost: ϱ^Δ (GP ~998), the 𝔛 simulation (~1010) over the cost tables (~1134).
+Spec model — gasCost: ϱ^Δ (GP ~1002), the 𝔛 simulation (~1014) over the cost tables (~1138).
 
-The GP tests `move_reg` (~1029) and T (~1064) on raw octets in its own numbering. These test the
-decoded instruction; an ı without one counts as `trap`. `𝔟` (~1178) tests raw octets as the GP does.
+The GP tests `move_reg` (~1033) and T (~1068) on raw octets in its own numbering. These test the
+decoded instruction; an ı without one counts as `trap`. `𝔟` (~1182) tests raw octets as the GP does.
 -/
 import Pvm.Common.Isa
 
 namespace Pvm.Spec
 open Pvm
 
-/-- š (GP ~992): the registers read unprimed in the mutation (~274); `ecalli` reads none. -/
+/-- š (GP ~996): the registers read unprimed in the mutation (~276); `ecalli` reads none. -/
 def srcRegs : Instr → List Reg
   | .trap | .fallthrough | .unlikely | .ecalli _ | .loadImm64 .. | .jump _ | .loadImm .. => []
   | .storeImmU8 .. | .storeImmU16 .. | .storeImmU32 .. | .storeImmU64 .. => []
@@ -46,7 +46,7 @@ def srcRegs : Instr → List Reg
   | .orInv a b _ | .xnor a b _ | .max a b _ | .maxU a b _ | .min a b _ | .minU a b _ => [a, b]
   | .cmovIz a b r | .cmovNz a b r => [a, b, r]
 
-/-- ř (GP ~992): the registers primed in the mutation (~274), written or not. -/
+/-- ř (GP ~996): the registers primed in the mutation (~276), written or not. -/
 def dstRegs : Instr → List Reg
   | .trap | .fallthrough | .unlikely | .ecalli _ | .jump _ | .jumpInd .. => []
   | .storeImmU8 .. | .storeImmU16 .. | .storeImmU32 .. | .storeImmU64 .. => []
@@ -79,7 +79,7 @@ def dstRegs : Instr → List Reg
   | .rotR32 _ _ r | .andInv _ _ r | .orInv _ _ r | .xnor _ _ r | .max _ _ r | .maxU _ _ r
   | .min _ _ r | .minU _ _ r => [r]
 
-/-- 𝔼 (GP ~965): units of kind A, L, S, M, D. -/
+/-- 𝔼 (GP ~969): units of kind A, L, S, M, D. -/
 structure Units where
   a : Nat
   l : Nat
@@ -100,22 +100,22 @@ def uS : Units := ⟨1, 0, 1, 0, 0⟩
 def uM : Units := ⟨1, 0, 0, 1, 0⟩
 def uD : Units := ⟨1, 0, 0, 0, 1⟩
 
-/-- ζ_j ∈ {trap, unlikely} (GP ~1178); ζ ≡ c ⌢ [0, 0, …] (~103). -/
+/-- ζ_j ∈ {trap, unlikely} (GP ~1182); ζ ≡ c ⌢ [0, 0, …] (~105). -/
 def trapOrUnlikelyAt (p : Program) (j : Nat) : Bool :=
   let x := p.code[j]?.getD 0
   x == 0 || x == 2
 
-/-- 𝔟 (~1175). -/
+/-- 𝔟 (~1179). -/
 def bcost (d : Isa) (p : Program) (pc : Addr) (t : Val) : Nat :=
   if trapOrUnlikelyAt p (d.nextPc p pc).toNat || trapOrUnlikelyAt p t.toNat then 1 else 20
 
-/-- A row of the cost table (GP ~1223). -/
+/-- A row of the cost table (GP ~1227). -/
 structure Row where
   c : Nat
   d : Nat
   x : Units
 
-/-- (č, ď, x̂) (GP ~1223), ď by 𝔓 (~1139) and 𝔓_S (~1151); `𝔪 = 25` (~1169). -/
+/-- (č, ď, x̂) (GP ~1227), ď by 𝔓 (~1143) and 𝔓_S (~1155); `𝔪 = 25` (~1173). -/
 def row (d : Isa) (p : Program) (pc : Addr) (i : Instr) : Row :=
   let P (a b : Nat) := if (srcRegs i).any (dstRegs i).contains then a else b
   match i with
@@ -170,11 +170,11 @@ def row (d : Isa) (p : Program) (pc : Addr) (i : Instr) : Row :=
   | .jumpInd .. | .loadImmJumpInd .. => ⟨22, 1, uN⟩
   | .ecalli .. => ⟨100, 4, uA⟩
 
-/-- DEC, WAIT, EXE, FIN (GP ~917); ∅ is `none`. -/
+/-- DEC, WAIT, EXE, FIN (GP ~921); ∅ is `none`. -/
 inductive RobState | dec | wait | exe | fin
   deriving DecidableEq, Repr
 
-/-- ℝ (GP ~952). -/
+/-- ℝ (GP ~956). -/
 structure Entry where
   s : Option RobState
   c : Nat
@@ -183,7 +183,7 @@ structure Entry where
   t : Units
   deriving Repr
 
-/-- 𝕊 (GP ~939). -/
+/-- 𝕊 (GP ~943). -/
 structure Sim where
   i : Option Addr
   c : Nat
@@ -195,7 +195,7 @@ structure Sim where
 
 def instrAt (d : Isa) (p : Program) (pc : Addr) : Instr := (d.decode p pc).getD .trap
 
-/-- 𝔛' (GP ~1026): 𝔛^mov (~1038) or 𝔛^dec (~1058). -/
+/-- 𝔛' (GP ~1030): 𝔛^mov (~1042) or 𝔛^dec (~1062). -/
 def ingest (d : Isa) (p : Program) (pc : Addr) (x : Sim) : Sim :=
   let i := instrAt d p pc
   let s := srcRegs i
@@ -212,17 +212,17 @@ def ingest (d : Isa) (p : Program) (pc : Addr) (x : Sim) : Sim :=
              r := (x.r.map fun e => { e with r := e.r.filter (· ∉ r) }).push
                ⟨some .dec, w.c, deps, r, w.x⟩ }
 
-/-- 𝔖 (GP ~1096). -/
+/-- 𝔖 (GP ~1100). -/
 def ready (x : Sim) : Option Nat :=
   x.r.findIdx? fun e =>
     e.s == some .wait && e.t.le x.t && e.p.all fun k => x.r[k]?.any (·.c == 0)
 
-/-- 𝔛'' (GP ~1081). -/
+/-- 𝔛'' (GP ~1085). -/
 def start (x : Sim) (n : Nat) : Sim :=
   { x with e := x.e - 1, t := x.t - (x.r[n]?.map (·.t)).getD uN,
            r := x.r.modify n fun e => { e with s := some .exe } }
 
-/-- 𝔛''' (GP ~1111). `∀ k ≤ j, FIN or ∅` holds exactly below the first entry that is neither. -/
+/-- 𝔛''' (GP ~1115). `∀ k ≤ j, FIN or ∅` holds exactly below the first entry that is neither. -/
 def tick (x : Sim) : Sim :=
   let q := (x.r.findIdx? fun e => !(e.s == some .fin || e.s == none)).getD x.r.size
   { x with d := 4, e := 5, c := x.c + 1,
@@ -234,7 +234,7 @@ def tick (x : Sim) : Sim :=
                | s => s
              c := if e.s == some .exe && e.c > 0 then e.c - 1 else e.c } }
 
-/-- One case of 𝔛 (GP ~1011); `none` once converged. -/
+/-- One case of 𝔛 (GP ~1015); `none` once converged. -/
 def simStep (d : Isa) (p : Program) (x : Sim) : Option Sim :=
   let l := x.r.countP (·.s.isSome)
   if let some pc := x.i.filter fun pc => (row d p pc (instrAt d p pc)).d ≤ x.d && l < 32 then
@@ -252,11 +252,11 @@ def sim (d : Isa) (p : Program) : Nat → Sim → Sim
 
 -- Fuel: ≤ |c| + 1 instructions, each ingested and started once and done ≤ č + 3 ≤ 103 cycles
 -- after the previous one.
-/-- x^final (GP ~1003). -/
+/-- x^final (GP ~1007). -/
 def simFinal (d : Isa) (p : Program) (pc : Addr) : Sim :=
   sim d p (128 * (p.code.size + 2)) ⟨some pc, 0, 4, 5, ⟨4, 4, 4, 1, 1⟩, #[]⟩
 
-/-- ϱ^Δ (GP ~998). -/
+/-- ϱ^Δ (GP ~1002). -/
 def gasCost (d : Isa) (p : Program) (pc : Addr) : Nat := max ((simFinal d p pc).c - 3) 1
 
 theorem gasCost_pos (d : Isa) (p : Program) (pc : Addr) : 1 ≤ gasCost d p pc :=

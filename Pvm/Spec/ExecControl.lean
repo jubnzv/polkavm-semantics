@@ -1,7 +1,7 @@
 /-
-Spec model — control-flow & trap instructions: sjump (~248), branch (~256), djump (~267).
+Spec model — control-flow & trap instructions: sjump (~250), branch (~258), djump (~269).
 
-Per Ψ₁ (~184) a register posterior (`load_imm_jump`'s reg'_A) is applied even when the control
+Per Ψ₁ (~186) a register posterior (`load_imm_jump`'s reg'_A) is applied even when the control
 verdict is panic/halt.
 -/
 import Pvm.Common.Isa
@@ -39,7 +39,7 @@ def execUnlikely (d : Isa) (p : Program) (s : State) : Exit × State :=
 
 /-! ## One immediate -/
 
--- Ψ₁ moves past it (GP ~201); Ψ returns the ecalli's ı (~42).
+-- Ψ₁ moves past it (GP ~203); Ψ returns the ecalli's ı (~42).
 def execEcalli (d : Isa) (p : Program) (s : State) (x : Val) : Exit × State :=
   (.host x, { s with pc := d.nextPc p s.pc })
 

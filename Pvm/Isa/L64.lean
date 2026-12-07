@@ -1,9 +1,9 @@
 /-
-Latest64: the GP operand groups (~274) on an encoding that GP 0.8.0 does not describe, defined
+Latest64: the GP operand groups (~276) on an encoding that GP 0.8.1 does not describe, defined
 below. `Program.bitmask` is unused.
 
-c = `Program.code`, n = |c|, ζ = c ⌢ [0, 0, …] (GP ~102), B = 1024, U = the domain of `op`,
-T = the opcodes in U whose mnemonic is in GP T (~108).
+c = `Program.code`, n = |c|, ζ = c ⌢ [0, 0, …] (GP ~104), B = 1024, U = the domain of `op`,
+T = the opcodes in U whose mnemonic is in GP T (~110).
 
 Opcode: c_ı = 255 ⇒ r(ı) = 255 + ζ_{ı+1}, o(ı) = 2; otherwise r(ı) = c_ı, o(ı) = 1.
 Length: L(ı) = o(ı) + A(r(ı)), with A(r) from `op` and 0 for r ∉ U.
@@ -12,11 +12,11 @@ Instruction starts S: in every macro block [b, e), s₀ = b and s_{m+1} = s_m + 
   s_m < e, where λ(s) = min(L(s), e(s) − s).
 Valid instructions: V = { s ∈ S : r(s) ∈ U ∧ (s + L(s) < e(s) ∨ (s + L(s) = e(s) ∧ r(s) ∈ T)) }.
 Block starts: ϖ = ({ b < n : b ≡ 0 (mod B) } ∪ { s + L(s) : s ∈ V ∧ r(s) ∈ T }) ∩ V.
-𝔏(ı) = max(j ∈ ϖ : j ≤ ı) (GP ~142), and 0 when there is no such j.
+𝔏(ı) = max(j ∈ ϖ : j ≤ ı) (GP ~144), and 0 when there is no such j.
 decode(ı) = none for ı ∉ V; otherwise the mnemonic of r(ı), read with its GP operand group from
   ı + o(ı) with ℓ = A(r(ı)).
 nextPc(ı) = ı + λ(ı) for ı ∈ S, and ı + 1 otherwise.
-Every program is valid: GP 0.8.0 has no v_blob for this encoding.
+Every program is valid: GP 0.8.1 has no v_blob for this encoding.
 -/
 import Pvm.Common.Isa
 import Pvm.Spec.Operands
@@ -360,7 +360,7 @@ def site (p : Program) (i : Nat) : Site :=
 /-- The instruction with opcode r(ı). -/
 def ins (p : Program) (i : Nat) : Option Instr := (op (opc p i).1).2.map (· p (site p i))
 
-/-- r(s) ∈ T (GP ~108). -/
+/-- r(s) ∈ T (GP ~110). -/
 def inT (p : Program) (s : Nat) : Bool := (ins p s).any Instr.isTerminator
 
 /-- s ∈ V for s ∈ S. -/
@@ -379,7 +379,7 @@ def isBlockStart (p : Program) (j : Nat) : Bool :=
   inV p j && (j % B == 0 || (chain p (j - j % B)).any fun s =>
     fits p s && inT p s && s + len p s == j)
 
-/-- 𝔏 (GP ~142). -/
+/-- 𝔏 (GP ~144). -/
 def basicBlockStart (p : Program) (pc : Addr) : Addr :=
   let i := pc.toNat
   let blocks := (List.range ((min (i + 1) p.code.size + B - 1) / B)).reverse

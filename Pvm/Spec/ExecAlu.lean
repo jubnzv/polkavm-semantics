@@ -1,6 +1,6 @@
 /-
 Spec model — ALU & bit instruction register mutators: the "Mutations" cells of GP
-§"Instruction Tables"; smod (~731), rtz (~742). The Model sets the posterior pc.
+§"Instruction Tables"; smod (~733), rtz (~744). The Model sets the posterior pc.
 GP `mod 2^n` ↔ `setWidth`; `sext_4` ↔ `(·).signExtend 64` on a 32-bit word.
 -/
 import Pvm.Common.Ast
@@ -19,11 +19,11 @@ open Pvm
 /-- 64-bit all-ones `= 2^64 - 1` (GP div-by-zero result). -/
 @[inline] def ones64 : Val := -1
 
-/-- GP `smod` (~731): `b=0 ⇒ a`; else `sgn(a)·(|a| mod |b|)`. -/
+/-- GP `smod` (~733): `b=0 ⇒ a`; else `sgn(a)·(|a| mod |b|)`. -/
 def smodI (a b : Int) : Int :=
   if b == 0 then a else (Int.sign a) * ((a.natAbs % b.natAbs : Nat) : Int)
 
-/-- GP `rtz` (~742): round toward zero ↔ `Int.tdiv`. -/
+/-- GP `rtz` (~744): round toward zero ↔ `Int.tdiv`. -/
 @[inline] def rtzDiv (a b : Int) : Int := Int.tdiv a b
 
 /-! ## One register & one (extended) immediate -/

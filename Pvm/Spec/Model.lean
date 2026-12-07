@@ -1,7 +1,7 @@
 /-
 Spec model — exec dispatch and `Pvm.Spec.model : Isa → Pvm.PvmModel`.
 
-Non-control instructions take the default transition ε = cont, ı' = `nextPc` ı (GP ~201).
+Non-control instructions take the default transition ε = cont, ı' = `nextPc` ı (GP ~203).
 `model` is a def, not an `instance`, so it coexists with other models.
 -/
 import Pvm.Common.Interface
@@ -205,7 +205,7 @@ theorem exec_gas (d : Isa) (p : Program) (i : Instr) (s : State) : (exec d p i s
     | exact sjump_gas .. | exact branch_gas .. | exact djump_gas ..
     | exact memNext_gas (doLoad_gas ..) | exact memNext_gas (doStore_gas ..)
 
-/-- A non-terminator that continues goes to `nextPc` (GP ~201). -/
+/-- A non-terminator that continues goes to `nextPc` (GP ~203). -/
 theorem exec_next (d : Isa) (p : Program) (i : Instr) (s s' : State)
     (h : i.isTerminator = false) (he : exec d p i s = (.cont, s')) : s'.pc = d.nextPc p s.pc := by
   cases i <;> simp only [Instr.isTerminator, Bool.true_eq_false] at h <;> first
