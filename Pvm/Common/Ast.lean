@@ -1,5 +1,5 @@
 /-
-The decoded PVM instruction set: the mnemonics of GP §"Instruction Tables", by operand group.
+The decoded PVM instruction set: the mnemonics of the "Instruction Tables" (GP pvm.tex:276), by operand group.
 Opcode numbers belong to each ISA (`Pvm.Isa`).
 
 Operands are post-decode:
@@ -153,7 +153,7 @@ inductive Instr
   | minU            (a b d : Reg)
   deriving DecidableEq, Repr, Inhabited
 
-/-- T (GP ~110). -/
+/-- T (GP pvm.tex:110-134). -/
 def Instr.isTerminator : Instr → Bool
   | .trap | .fallthrough
   | .jump _ | .jumpInd _ _

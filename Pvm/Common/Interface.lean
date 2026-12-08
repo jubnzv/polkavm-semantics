@@ -7,27 +7,27 @@ import Pvm.Common.Isa
 namespace Pvm
 
 /-- Does this exit keep the machine going (continue) or merely suspend it (host call)?
-    Used for the charged-flag reset rule (GP eq. for `𝔤*`). -/
+    Used for the charged-flag reset rule (GP pvm.tex:193-199). -/
 def Exit.keepsGoing : Exit → Bool
   | .cont | .host _ => true
   | _ => false
 
-/-- A host call's exit (GP ~784). -/
+/-- A host call's exit (GP pvm.tex:784; GP pvm_invocations.tex:282). -/
 inductive HostExit | cont | panic | oog
   deriving DecidableEq, Repr, Inhabited
 
-/-- 𝕏 (GP ~784): `f(h, ϱ, ω, μ, x) = (ε, ϱ', ω', μ', x')`. -/
+/-- 𝕏 (GP pvm.tex:784): `f(h, ϱ, ω, μ, x) = (ε, ϱ', ω', μ', x')`. -/
 abbrev HostFn (X : Type) :=
   Val → Int → (Reg → Val) → Mem → X → HostExit × Int × (Reg → Val) × Mem × X
 
-/-- Ψ_M's result (GP ~861). -/
+/-- Ψ_M's result (GP pvm.tex:861-864). -/
 inductive Output | ok (o : Array UInt8) | panic | oog
   deriving DecidableEq, Repr, Inhabited
 
 /-- The per-model interface. -/
 class PvmModel where
   isa     : Isa
-  /-- Gas cost of the basic block starting at `pc` (GP `ϱ^Δ`, ~1002). -/
+  /-- Gas cost of the basic block starting at `pc` (`ϱ^Δ`, GP pvm.tex:1002-1010). -/
   gasCost : Program → Addr → Nat
   /-- Execute one decoded instruction: produce the exit reason and posterior state.
       Responsible for control-flow validity, memory faults, and the pc update. -/
@@ -37,7 +37,7 @@ namespace PvmModel
 
 variable [M : PvmModel]
 
-/-- Basic-block gas charging on entry (GP Ψ₁, the `ε^ξ` equation).
+/-- Basic-block gas charging on entry (Ψ₁, the `ε^ξ` equation, GP pvm.tex:160-168).
     Returns `(cont, s')` having charged (or already charged); `(oog, s)` if insufficient,
     leaving gas unchanged and the block uncharged so a later retry with more gas recharges. -/
 def chargeBlock (p : Program) (s : State) : Exit × State :=
@@ -50,22 +50,22 @@ def chargeBlock (p : Program) (s : State) : Exit × State :=
     else
       (.oog, s)
 
-/-- Single-step state transition Ψ₁. -/
+/-- Single-step state transition Ψ₁ (GP pvm.tex:152-158, GP pvm.tex:184-191). -/
 def step (p : Program) (s : State) : Exit × State :=
   match M.isa.decode p s.pc with
-  | none       => (.panic, s)        -- GP Ψ (~45): v_inst(c, k, ı) fails before Ψ₁, ξ unchanged
+  | none       => (.panic, s)        -- Ψ (GP pvm.tex:44-47): v_inst(c, k, ı) fails before Ψ₁, ξ unchanged
   | some instr =>
     match chargeBlock p s with
     | (.oog, s') => (.oog, s')
     | (_,   s₁) =>
       let (e, s₂) := M.exec p instr s₁
       -- charged-flag reset: drop it iff a block terminator continued / made a host call,
-      -- so the next basic block is charged afresh (GP eq. for `𝔤*`).
+      -- so the next basic block is charged afresh (GP pvm.tex:193-199).
       let reset := instr.isTerminator && e.keepsGoing
       (e, { s₂ with charged := !reset })
 
-/-- Ψ (GP ~37) with fuel: `halt` and `panic` give ı = 0 and clear the charged flag, other exits
-    keep the prior ı, ω and μ. -/
+/-- Ψ (GP pvm.tex:37-48) with fuel: `halt` and `panic` give ı = 0 and clear the charged flag, other exits
+    keep the prior ı, ω and μ (GP pvm.tex:79). -/
 def loop (p : Program) : Nat → State → Exit × State
   | 0,      s => (.cont, s)
   | fuel+1, s =>
@@ -75,12 +75,12 @@ def loop (p : Program) : Nat → State → Exit × State
     | (.panic, s') => (.panic, { s' with pc := 0, charged := false })
     | (e,      s') => (e, { s' with pc := s.pc, regs := s.regs, mem := s.mem })
 
-/-- Ψ; `cont` means the fuel ran out. v_blob (GP ~50) does not depend on ı, so it is tested once. -/
+/-- Ψ (GP pvm.tex:35; GP pvm.tex:37-48); `cont` means the fuel ran out. v_blob (GP pvm.tex:59-67) does not depend on ı, so it is tested once. -/
 def run (p : Program) (fuel : Nat) (s : State) : Exit × State :=
   if fuel == 0 || M.isa.valid p then loop p fuel s
   else (.panic, { s with pc := 0, charged := false })
 
-/-- Ψ on a program blob (GP ~45): a blob `deblob` rejects panics on the first step. -/
+/-- Ψ on a program blob (GP pvm.tex:44-47): a blob `deblob` rejects panics on the first step. -/
 def runBlob (deblob : Array UInt8 → Option Program) (b : Array UInt8) (fuel : Nat)
     (s : State) : Exit × State :=
   match deblob b with
@@ -172,7 +172,7 @@ theorem run_ne_cont {p : Program} {K fuel : Nat} {s : State} (h : Progress p K)
     omega
   · simp
 
-/-- Ψ (GP ~41): `halt` and `panic` give ı = 0 and `⊥` for the charged flag. -/
+/-- Ψ (GP pvm.tex:41): `halt` and `panic` give ı = 0 and `⊥` for the charged flag. -/
 theorem run_halt_panic {p : Program} {fuel : Nat} {s : State}
     (h : (run p fuel s).1 = .halt ∨ (run p fuel s).1 = .panic) :
     (run p fuel s).2.pc = 0 ∧ (run p fuel s).2.charged = false := by
@@ -193,7 +193,7 @@ theorem run_halt_panic {p : Program} {fuel : Nat} {s : State}
 theorem run_zero (p : Program) (s : State) : run p 0 s = (.cont, s) := by
   simp [run, loop]
 
-/-- Ψ (GP ~46): a program failing v_blob panics on its first step with ξ unchanged. -/
+/-- Ψ (GP pvm.tex:46): a program failing v_blob panics on its first step with ξ unchanged. -/
 theorem run_invalid {p : Program} {fuel : Nat} (s : State) (hv : M.isa.valid p = false)
     (hf : 0 < fuel) : run p fuel s = (.panic, { s with pc := 0, charged := false }) := by
   simp [run, hv, show fuel ≠ 0 by omega]
@@ -206,7 +206,7 @@ theorem runBlob_some {deblob : Array UInt8 → Option Program} {b : Array UInt8}
     (fuel : Nat) (s : State) (h : deblob b = some p) : runBlob deblob b fuel s = run p fuel s := by
   simp [runBlob, h]
 
-/-- Ψ (GP ~46): a blob deblob rejects panics on its first step with ξ unchanged. -/
+/-- Ψ (GP pvm.tex:46): a blob deblob rejects panics on its first step with ξ unchanged. -/
 theorem runBlob_none {deblob : Array UInt8 → Option Program} {b : Array UInt8} {fuel : Nat}
     (s : State) (h : deblob b = none) (hf : 0 < fuel) :
     runBlob deblob b fuel s = (.panic, { s with pc := 0, charged := false }) := by
@@ -216,7 +216,8 @@ theorem runBlob_zero (deblob : Array UInt8 → Option Program) (b : Array UInt8)
     runBlob deblob b 0 s = (.cont, s) := by
   cases h : deblob b <;> simp [runBlob, h, run_zero]
 
-/-- Ψ_H^* (GP ~758); `cont` means `calls` or `fuel` ran out. -/
+/-- Ψ_H (GP pvm.tex:756) as Ψ_H^* (GP pvm.tex:758-782); a host call ending in `panic` or `oog` keeps ı at its
+    `ecalli` (GP pvm.tex:787). `cont` means `calls` or `fuel` ran out. -/
 def runHost {X : Type} (p : Program) (fuel : Nat) (f : HostFn X) :
     Nat → State → X → Exit × State × X
   | 0,         s, x => (.cont, s, x)
@@ -231,7 +232,7 @@ def runHost {X : Type} (p : Program) (fuel : Nat) (f : HostFn X) :
       | (.oog, g, r, m, x')   => (.oog, { s' with gas := g, regs := r, mem := m }, x')
     | (e, s') => (e, s', x)
 
-/-- Ψ_H handles every host call itself (GP ~789). -/
+/-- Ψ_H handles every host call itself (GP pvm.tex:789). -/
 theorem runHost_ne_host {X : Type} {p : Program} {fuel : Nat} {f : HostFn X} (h : Val) :
     ∀ n s x, (runHost p fuel f n s x).1 ≠ .host h
   | 0, _, _ => by simp [runHost]
@@ -246,7 +247,7 @@ theorem runHost_ne_host {X : Type} {p : Program} {fuel : Nat} {f : HostFn X} (h 
       all_goals simp
     | _ => simp
 
-/-- Ψ_M (GP ~861) with `y` for `Y`; `none` means `fuel` or `calls` ran out. -/
+/-- Ψ_M (GP pvm.tex:859-883) with `y` for `Y`; `none` means `fuel` or `calls` ran out. -/
 def runArgs {X : Type} (deblob : Array UInt8 → Option Program)
     (y : Array UInt8 → Array UInt8 → Option (Array UInt8 × (Reg → Val) × Mem))
     (b : Array UInt8) (pc : Addr) (gas : Nat) (a : Array UInt8) (f : HostFn X) (x : X)
@@ -339,7 +340,7 @@ theorem runHost_gas {X : Type} {fuel : Nat} {f : HostFn X}
 
 end Gas
 
-/-- `0 ≤ u ≤ ϱ` (GP ~885) when no instruction or host call raises ξ or takes it below 0. -/
+/-- `0 ≤ u ≤ ϱ` (GP pvm.tex:885) when no instruction or host call raises ξ or takes it below 0. -/
 theorem runArgs_gas {X : Type} {deblob : Array UInt8 → Option Program}
     {y : Array UInt8 → Array UInt8 → Option (Array UInt8 × (Reg → Val) × Mem)}
     {b : Array UInt8} {pc : Addr} {gas : Nat} {a : Array UInt8} {f : HostFn X} {x x' : X}

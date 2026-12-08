@@ -5,34 +5,34 @@ Registers and RAM are modelled as total functions: this keeps the spec free of e
 dependencies, and reads are computable. `State` is deliberately not `DecidableEq`; compare
 specific registers and bytes instead.
 
-Reference: (Graypaper App. A, "Basic Definition")
+Reference: "Basic Definition" (GP pvm.tex:5) and RAM (eq:pvmmemory, GP overview.tex:175-183).
 -/
 import Pvm.Common.Bits
 
 namespace Pvm
 
-/-- Register index. RA=0, SP=1, T0..T2, S0..S1, A0=7, A1=8, A2..A5. There is no `x0`. -/
+/-- Register index. RA=0, SP=1, T0..T2, S0..S1, A0=7, A1=8, A2..A5. There is no `x0` (GP overview.tex:174). -/
 abbrev Reg := Fin 13
 
-/-! ## Constants (GP App. A) -/
+/-! ## Constants (GP definitions.tex:298-303) -/
 
 def pageShift : Nat  := 12
-def pageSize  : Nat  := 4096          -- Z_P
-def zoneSize  : Nat  := 65536         -- Z_Z = 2^16
-def inputSize : Nat  := 16777216      -- Z_I = 2^24
-def maxCode   : Nat  := 33554432      -- Z_C = 2^25
-def maxJumps  : Nat  := 16777216      -- Z_J = 2^24
-def haltAddr  : Addr := 0xFFFF0000    -- 2^32 - 2^16 (a djump here ⇒ halt)
-def dynAlign  : Nat  := 2             -- dynamic-jump alignment factor
+def pageSize  : Nat  := 4096          -- Z_P (GP definitions.tex:302)
+def zoneSize  : Nat  := 65536         -- Z_Z = 2^16 (GP definitions.tex:303)
+def inputSize : Nat  := 16777216      -- Z_I = 2^24 (GP definitions.tex:300)
+def maxCode   : Nat  := 33554432      -- Z_C = 2^25 (GP definitions.tex:299)
+def maxJumps  : Nat  := 16777216      -- Z_J = 2^24 (GP definitions.tex:301)
+def haltAddr  : Addr := 0xFFFF0000    -- 2^32 - 2^16 (a djump here ⇒ halt, GP pvm.tex:270)
+def dynAlign  : Nat  := 2             -- dynamic-jump alignment factor (GP definitions.tex:298)
 
 example : maxCode = 2 ^ 25 := by decide
 example : maxJumps = 2 ^ 24 := by decide
 
-/-- Per-page access permission. Absence of `r`/`w` ⇒ the page is unmapped. -/
+/-- Per-page access permission `{W, R, ∅}`: mutable, immutable or inaccessible (GP overview.tex:175-183). Absence of `r`/`w` ⇒ the page is unmapped. -/
 inductive Access | inaccessible | r | w
   deriving DecidableEq, Repr, Inhabited
 
-/-- PVM exit reason `ε`. `cont` is Ψ₁'s internal "keep going" marker. -/
+/-- PVM exit reason `ε` (GP pvm.tex:77, GP overview.tex:191-198). `cont` is Ψ₁'s internal "keep going" marker. -/
 inductive Exit
   | cont
   | halt
@@ -42,7 +42,7 @@ inductive Exit
   | host  (id : Val)
   deriving DecidableEq, Repr, Inhabited
 
-/-- RAM `μ`: a byte per 32-bit address, and a permission per page (keyed by `addr >>> pageShift`). -/
+/-- RAM `μ` (eq:pvmmemory, GP overview.tex:175-183): a byte per 32-bit address, and a permission per page (keyed by `addr >>> pageShift`). -/
 structure Mem where
   value  : Addr → UInt8
   access : Addr → Access
@@ -53,7 +53,7 @@ structure Mem where
 @[inline] def Mem.writeByte (m : Mem) (a : Addr) (b : UInt8) : Mem :=
   { m with value := fun a' => if a' = a then b else m.value a' }
 
-/-- `ℕ_{a..+n} ⊆ V_μ` (GP ~875); no index from 2^32 up has a page. -/
+/-- `ℕ_{a..+n} ⊆ V_μ` (GP pvm.tex:875; `V_μ`, GP overview.tex:184-187); no index from 2^32 up has a page. -/
 def Mem.readable (m : Mem) (a n : Nat) : Bool :=
   n == 0 || a + n ≤ 2 ^ 32 &&
     (List.range' (a / pageSize) ((a + n - 1) / pageSize + 1 - a / pageSize)).all
@@ -66,7 +66,7 @@ def Mem.read (m : Mem) (a n : Nat) : Array UInt8 :=
 /-- The Ψ machine configuration. The program blob is threaded separately (see `Program`). -/
 structure State where
   pc      : Addr        -- ı, an octet offset into the instruction data
-  gas     : Int         -- ξ, signed; `< 0` after a charge would be out-of-gas
+  gas     : Int         -- ξ (GP overview.tex:166-170), wider than ℕ_G; a charge that would take it below 0 is oog
   charged : Bool        -- whether the current basic block's gas has been charged
   regs    : Reg → Val   -- ω
   mem     : Mem         -- μ
@@ -76,7 +76,7 @@ structure State where
 @[inline] def State.setReg (s : State) (r : Reg) (v : Val) : State :=
   { s with regs := fun r' => if r' = r then v else s.regs r' }
 
-/-- The dynamic jump table `j` (GP ~53): `len` entries, `entries` then zeros. With `z = 0` every
+/-- The dynamic jump table `j` (GP pvm.tex:53-54): `len` entries, `entries` then zeros. With `z = 0` every
     entry is `E₀ = []`, so only `Z_J` bounds `len`. -/
 structure JumpTable where
   len     : Nat

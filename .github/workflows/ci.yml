@@ -3,6 +3,11 @@ on:
   push:
     branches: [master]
   pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,3 +18,27 @@ jobs:
       - uses: leanprover/lean-action@v1
         with:
           build-args: --wfail
+      - run: gp/build.sh
+      - run: |
+          T=$(sed -n "s/^T = '\(.*\)'$/\1/p" gp/gp.py)
+          N=$(git ls-remote --tags --refs https://github.com/gavofyork/graypaper 'v*' | sed 's|.*refs/tags/||' | sort -V | tail -1)
+          [ "$N" = "$T" ] || echo "::warning::GP $N is out, the model is pinned to $T"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: gp/out
+  deploy:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

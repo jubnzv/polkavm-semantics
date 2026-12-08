@@ -1,7 +1,7 @@
 /-
 Spec model — exec dispatch and `Pvm.Spec.model : Isa → Pvm.PvmModel`.
 
-Non-control instructions take the default transition ε = cont, ı' = `nextPc` ı (GP ~203).
+Non-control instructions take the default transition ε = cont, ı' = `nextPc` ı (GP pvm.tex:202-204).
 `model` is a def, not an `instance`, so it coexists with other models.
 -/
 import Pvm.Common.Interface
@@ -13,14 +13,16 @@ import Pvm.Spec.Gas
 namespace Pvm.Spec
 open Pvm
 
+/-- ε = ▸, ı' = ı + 1 + skip(ı) (GP pvm.tex:202-204). -/
 @[inline] def contNext (d : Isa) (p : Program) (s s' : State) : Exit × State :=
   (.cont, { s' with pc := d.nextPc p s.pc })
 
-/-- Advance pc only on `cont`; faults/panics pass through. -/
+/-- Advance pc only on `cont`; faults/panics pass through (GP pvm.tex:185-191). -/
 @[inline] def memNext (d : Isa) (p : Program) (s : State) : Exit × State → Exit × State
   | (.cont, s') => (.cont, { s' with pc := d.nextPc p s.pc })
   | other       => other
 
+/-- ε, ı', ω', μ' of one instruction (GP pvm.tex:201-204). -/
 def exec (d : Isa) (p : Program) (instr : Instr) (s : State) : Exit × State :=
   match instr with
   -- ── Control flow & traps — set their own pc/exit ──────────────────────────
@@ -205,7 +207,7 @@ theorem exec_gas (d : Isa) (p : Program) (i : Instr) (s : State) : (exec d p i s
     | exact sjump_gas .. | exact branch_gas .. | exact djump_gas ..
     | exact memNext_gas (doLoad_gas ..) | exact memNext_gas (doStore_gas ..)
 
-/-- A non-terminator that continues goes to `nextPc` (GP ~203). -/
+/-- A non-terminator that continues goes to `nextPc` (GP pvm.tex:202-204). -/
 theorem exec_next (d : Isa) (p : Program) (i : Instr) (s s' : State)
     (h : i.isTerminator = false) (he : exec d p i s = (.cont, s')) : s'.pc = d.nextPc p s.pc := by
   cases i <;> simp only [Instr.isTerminator, Bool.true_eq_false] at h <;> first
