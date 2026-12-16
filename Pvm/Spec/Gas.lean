@@ -107,9 +107,12 @@ def trapOrUnlikelyAt (p : Program) (j : Nat) : Bool :=
   let x := p.code[j]?.getD 0
   x == 0 || x == 2
 
-/-- 𝔟 (GP pvm.tex:1176-1190). -/
+/-- 𝔟 (GP pvm.tex:1176-1190). GP 0.8.1 leaves ζ undefined at a target below 0; such a target costs 1,
+    as graypaper#602 defines. `t` is ı plus a sign-extended offset of at most 4 octets, so it is below 0
+    exactly when it is negative as a 64-bit integer. -/
 def bcost (d : Isa) (p : Program) (pc : Addr) (t : Val) : Nat :=
-  if trapOrUnlikelyAt p (d.nextPc p pc).toNat || trapOrUnlikelyAt p t.toNat then 1 else 20
+  if t.toInt < 0 || trapOrUnlikelyAt p (d.nextPc p pc).toNat || trapOrUnlikelyAt p t.toNat then 1
+  else 20
 
 /-- A row of the cost table (GP pvm.tex:1224-1231): č, ď and x̂ (GP pvm.tex:998). -/
 structure Row where
