@@ -77,6 +77,16 @@ theorem growHeap_stack {X : Type} {sec : Sections} (hf : sec.fits = true) (g : I
       addrSpace] at h1 hn ha
     omega
 
+/-- `grow_heap` (GP pvm_invocations.tex:322-352) changes no page below `a`: `μ' = μ` there by the default rule
+    (GP pvm_invocations.tex:297-300). -/
+theorem growHeap_low {X : Type} (sec : Sections) (g : Int) (r : Reg → Val) (m : Mem) (x : X) {q : Addr}
+    (hq : q.toNat < rwBase sec / pageSize) : (growHeap sec g r m x).2.2.2.1.access q = m.access q := by
+  unfold growHeap charge
+  extract_lets p e c h w n
+  split
+  · rfl
+  · exact if_neg fun ⟨h1, _⟩ => by omega
+
 /-- `runArgs_gas` for the spec model (GP pvm.tex:885). -/
 theorem runArgs_gas {X : Type} (d : Isa) {deblob : Array UInt8 → Option Program}
     {b args : Array UInt8} {pc : Addr} {gas : Nat} {f : HostFn X} {x x' : X} {fuel calls : Nat}
