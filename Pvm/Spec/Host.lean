@@ -46,6 +46,37 @@ theorem growHeap_gas {X : Type} (sec : Sections) (g : Int) (r : Reg → Val) (m 
     (h0 : 0 ≤ g) : 0 ≤ (growHeap sec g r m x).2.1 ∧ (growHeap sec g r m x).2.1 ≤ g :=
   charge_gas h0
 
+/-- `grow_heap` (GP pvm_invocations.tex:322-352) leaves the stack and a zone below it alone. -/
+theorem growHeap_stack {X : Type} {sec : Sections} (hf : sec.fits = true) (g : Int) (r : Reg → Val) (m : Mem)
+    (x : X) {a : Addr} (ha : stackBase sec ≤ a.toNat + zoneSize) :
+    (growHeap sec g r m x).2.2.2.1.accessAt a = m.accessAt a := by
+  have hp : (a >>> pageShift).toNat = a.toNat / 4096 := by
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]; rfl
+  unfold growHeap
+  extract_lets p q c h w n
+  have hc : c ≤ q - p := by
+    have := List.length_filter_le (fun q => m.access (BitVec.ofNat 32 q) == .w) (List.range' p (q - p))
+    rwa [List.length_range'] at this
+  have hn : n ≤ p + (q - p) := by
+    show (if _ then h else w) ≤ _
+    split
+    · show p + c ≤ _
+      omega
+    · rename_i hw
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hw
+      show (r 7).toNat ≤ _
+      omega
+  unfold charge
+  split
+  · rfl
+  · simp only [Mem.accessAt, hp]
+    refine if_neg ?_
+    rintro ⟨h1, h2⟩
+    simp only [Sections.fits, decide_eq_true_eq, zoneRound, zoneSize, pageSize, inputSize, addrSpace] at hf
+    simp only [p, q, rwBase, stackBase, stackEnd, zoneRound, pageRound, zoneSize, pageSize, inputSize,
+      addrSpace] at h1 hn ha
+    omega
+
 /-- `runArgs_gas` for the spec model (GP pvm.tex:885). -/
 theorem runArgs_gas {X : Type} (d : Isa) {deblob : Array UInt8 → Option Program}
     {b args : Array UInt8} {pc : Addr} {gas : Nat} {f : HostFn X} {x x' : X} {fuel calls : Nat}

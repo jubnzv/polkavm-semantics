@@ -149,6 +149,113 @@ theorem sectionsAt_fits {b : Array UInt8} {sec : Sections} (h : sectionsAt b = s
     omega
   · simp at h
 
+/-- eq:memlayout (GP pvm.tex:813-845) for every octet, in the GP's own constants. -/
+def memLayout (o w a : Array UInt8) (z s i : Nat) : UInt8 × Access :=
+  let rnp x := 2^12 * ((x + 2^12 - 1) / 2^12)
+  let rnq x := 2^16 * ((x + 2^16 - 1) / 2^16)
+  if 2^16 ≤ i ∧ i < 2^16 + o.size then (o[i - 2^16]!, .r)
+  else if 2^16 + o.size ≤ i ∧ i < 2^16 + rnp o.size then (0, .r)
+  else if 2 * 2^16 + rnq o.size ≤ i ∧ i < 2 * 2^16 + rnq o.size + w.size then
+    (w[i - (2 * 2^16 + rnq o.size)]!, .w)
+  else if 2 * 2^16 + rnq o.size + w.size ≤ i ∧ i < 2 * 2^16 + rnq o.size + rnp w.size + z * 2^12 then
+    (0, .w)
+  else if 2^32 - 2 * 2^16 - 2^24 - rnp s ≤ i ∧ i < 2^32 - 2 * 2^16 - 2^24 then (0, .w)
+  else if 2^32 - 2^16 - 2^24 ≤ i ∧ i < 2^32 - 2^16 - 2^24 + a.size then
+    (a[i - (2^32 - 2^16 - 2^24)]!, .r)
+  else if 2^32 - 2^16 - 2^24 + a.size ≤ i ∧ i < 2^32 - 2^16 - 2^24 + rnp a.size then (0, .r)
+  else (0, .inaccessible)
+
+theorem page_le {x i : Nat} (h : x % 4096 = 0) : (x ≤ i / 4096 * 4096) = (x ≤ i) := by
+  apply propext; omega
+
+theorem page_lt {x i : Nat} (h : x % 4096 = 0) : (i / 4096 * 4096 < x) = (i < x) := by
+  apply propext; omega
+
+/-- Values by octet and access by page merge into one case per region, the regions being in order. -/
+theorem regions {i a b c d e f g h j k l : Nat} {u v w : UInt8} (h1 : a ≤ b) (h2 : b ≤ c) (h3 : c ≤ d) (h4 : d ≤ e)
+    (h5 : e ≤ f) (h6 : f ≤ g) (h7 : g ≤ h) (h8 : h ≤ j) (h9 : j ≤ k) (h10 : k ≤ l) :
+    ((if a ≤ i ∧ i < b then u else if d ≤ i ∧ i < e then v else if j ≤ i ∧ i < k then w else 0 : UInt8),
+      (if a ≤ i ∧ i < c then .r else if d ≤ i ∧ i < f then .w else if g ≤ i ∧ i < h then .w
+        else if j ≤ i ∧ i < l then .r else .inaccessible : Access)) =
+    if a ≤ i ∧ i < b then (u, .r) else if b ≤ i ∧ i < c then (0, .r)
+    else if d ≤ i ∧ i < e then (v, .w) else if e ≤ i ∧ i < f then (0, .w)
+    else if g ≤ i ∧ i < h then (0, .w)
+    else if j ≤ i ∧ i < k then (w, .r) else if k ≤ i ∧ i < l then (0, .r) else (0, .inaccessible) := by
+  rcases Nat.lt_or_ge i d with hd | hd
+  · have h1 : ¬d ≤ i := by omega
+    have h2 : ¬e ≤ i := by omega
+    have h3 : ¬g ≤ i := by omega
+    have h4 : ¬j ≤ i := by omega
+    have h5 : ¬k ≤ i := by omega
+    simp only [h1, h2, h3, h4, h5, false_and, if_false]
+    (repeat' split) <;> first | rfl | (exfalso; omega)
+  · have h1 : ¬i < b := by omega
+    have h2 : ¬i < c := by omega
+    simp only [h1, h2, hd, and_false, true_and, if_false]
+    rcases Nat.lt_or_ge i g with hg | hg
+    · have h3 : ¬g ≤ i := by omega
+      have h4 : ¬j ≤ i := by omega
+      have h5 : ¬k ≤ i := by omega
+      simp only [h3, h4, h5, false_and, if_false]
+      (repeat' split) <;> first | rfl | (exfalso; omega)
+    · have h3 : ¬i < e := by omega
+      have h4 : ¬i < f := by omega
+      simp only [h3, h4, hg, and_false, true_and, if_false]
+      (repeat' split) <;> first | rfl | (exfalso; omega)
+
+theorem stdInitMem_layout {sec : Sections} {args : Array UInt8} (hf : sec.fits = true)
+    (ha : args.size ≤ inputSize) (a : Addr) :
+    ((stdInitMem sec args).readByte a, (stdInitMem sec args).accessAt a) =
+      memLayout sec.ro sec.rw args sec.heap sec.stack a.toNat := by
+  have hp : (a >>> pageShift).toNat = a.toNat / 4096 := by
+    rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]; rfl
+  have hg : ∀ (a : Array UInt8) (i : Nat), (a[i]?).getD 0 = a[i]! := fun a i => by
+    rw [getElem!_def]; cases a[i]? <;> rfl
+  have hr : ∀ x, x ≤ pageRound x ∧ pageRound x % 4096 = 0 ∧ pageRound x ≤ zoneRound x ∧
+      zoneRound x % 4096 = 0 := fun x => by
+    simp only [pageRound, zoneRound, pageSize, zoneSize]; omega
+  have hz : pageRound sec.rw.size + sec.heap * 4096 ≤ zoneRound (sec.rw.size + sec.heap * 4096) := by
+    simp only [pageRound, zoneRound, pageSize, zoneSize]; omega
+  have hi : pageRound args.size ≤ 16777216 := by
+    simp only [pageRound, pageSize, inputSize] at *; omega
+  have h1 := hr sec.ro.size
+  have h2 := hr sec.rw.size
+  have h3 := hr sec.stack
+  have h4 := hr args.size
+  have hP : ∀ x, 4096 * ((x + 4096 - 1) / 4096) = pageRound x := fun _ => rfl
+  have hZ : ∀ x, 65536 * ((x + 65536 - 1) / 65536) = zoneRound x := fun _ => rfl
+  simp only [Sections.fits, decide_eq_true_eq, zoneSize, pageSize, inputSize, addrSpace] at hf
+  simp only [memLayout, Mem.readByte, Mem.accessAt, stdInitMem, stdInitValue, stdInitAccess, hp, hg, hP, hZ, roBase,
+    rwBase, rwEnd, stackEnd, stackBase, argBase, zoneSize, pageSize, inputSize, addrSpace, Nat.reducePow,
+    Nat.reduceMul, Nat.reduceSub]
+  generalize pageRound sec.ro.size = po at *
+  generalize zoneRound sec.ro.size = qo at *
+  generalize pageRound sec.rw.size = pw at *
+  generalize pageRound sec.stack = ps at *
+  generalize zoneRound sec.stack = qs at *
+  generalize pageRound args.size = pa at *
+  generalize zoneRound (sec.rw.size + sec.heap * 4096) = qw at *
+  simp only [page_le (x := 65536) (by omega), page_le (x := 131072 + qo) (by omega),
+    page_le (x := 4278059008 - ps) (by omega), page_le (x := 4278124544) (by omega),
+    page_lt (x := 65536 + po) (by omega), page_lt (x := 131072 + qo + pw + sec.heap * 4096) (by omega),
+    page_lt (x := 4278059008) (by omega), page_lt (x := 4278124544 + pa) (by omega)]
+  exact regions (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    (by omega)
+
+/-- `Y` lays RAM out as eq:memlayout (GP pvm.tex:813-845) says. -/
+theorem Y_layout {b args c : Array UInt8} {r : Reg → Val} {m : Mem} (h : Y b args = some (c, r, m)) :
+    ∃ sec, sectionsAt b = some sec ∧ c = sec.code ∧
+      ∀ a, (m.readByte a, m.accessAt a) = memLayout sec.ro sec.rw args sec.heap sec.stack a.toNat := by
+  simp only [Y, bind, Option.bind_eq_some_iff, pure, guard] at h
+  obtain ⟨_, h1, sec, h2, _, h3, h⟩ := h
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, -, rfl⟩ := h
+  split at h1 <;> rename_i ha
+  · split at h3 <;> rename_i hf
+    · exact ⟨sec, h2, rfl, stdInitMem_layout hf ha⟩
+    · simp at h3
+  · simp at h1
+
 -- eq:registers (GP pvm.tex:846-854).
 example : raInit = 0xFFFF0000 := by decide
 example : spInit = 0xFEFE0000 := by decide
