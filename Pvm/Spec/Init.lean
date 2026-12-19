@@ -256,6 +256,26 @@ theorem Y_layout {b args c : Array UInt8} {r : Reg → Val} {m : Mem} (h : Y b a
     · simp at h3
   · simp at h1
 
+/-- eq:registers (GP pvm.tex:846-854), in the GP's own constants. -/
+def regLayout (n : Nat) (i : Reg) : Nat :=
+  if i.val = 0 then 2^32 - 2^16 else if i.val = 1 then 2^32 - 2 * 2^16 - 2^24
+  else if i.val = 7 then 2^32 - 2^16 - 2^24 else if i.val = 8 then n else 0
+
+/-- `Y` sets the registers as eq:registers (GP pvm.tex:846-854) says. -/
+theorem Y_registers {b args c : Array UInt8} {r : Reg → Val} {m : Mem} (h : Y b args = some (c, r, m)) :
+    ∀ i, (r i).toNat = regLayout args.size i := by
+  simp only [Y, bind, Option.bind_eq_some_iff, pure, guard] at h
+  obtain ⟨_, h1, sec, -, _, -, h⟩ := h
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨-, rfl, -⟩ := h
+  split at h1 <;> rename_i ha
+  · intro i
+    simp only [inputSize] at ha
+    simp only [stdInitRegs, regLayout, beq_iff_eq]
+    repeat' split
+    all_goals first | rfl | (simp only [BitVec.toNat_ofNat]; omega)
+  · simp at h1
+
 -- eq:registers (GP pvm.tex:846-854).
 example : raInit = 0xFFFF0000 := by decide
 example : spInit = 0xFEFE0000 := by decide
