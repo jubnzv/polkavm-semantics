@@ -244,6 +244,25 @@ theorem deblob_caps {b : Array UInt8} {p : Program} (h : deblob b = some p) :
     · simp at h
   · simp at hg
 
+/-- deblob's `k` has `|c|` bits: v_inst's `|k| = |c|` (GP pvm.tex:68-71) holds of every program it returns. -/
+theorem deblob_mask {b : Array UInt8} {p : Program} (h : deblob b = some p) :
+    p.bitmask.size = p.code.size := by
+  simp only [deblob, bind, Option.bind_eq_some_iff, pure, guard] at h
+  obtain ⟨⟨nj, i₁⟩, -, ⟨z, i₂⟩, -, ⟨nc, i₃⟩, -, u, hg, ⟨o, i₄⟩, -, ⟨c, i₅⟩, hc, ⟨k, i₆⟩, hk, h⟩ := h
+  split at h
+  · obtain ⟨_, _, h⟩ := h
+    simp only [Option.some.injEq] at h
+    subst h
+    simp only [bitsAt, bind, Option.bind_eq_some_iff, pure, guard] at hk
+    obtain ⟨⟨o', m⟩, -, hk⟩ := hk
+    split at hk
+    · obtain ⟨_, _, hk⟩ := hk
+      simp only [Option.some.injEq, Prod.mk.injEq] at hk
+      rw [← hk.1, octetsAt_size hc]
+      simp
+    · simp at hk
+  · simp at h
+
 theorem skip_le (p : Program) (i : Nat) : skip p i ≤ 24 := by
   unfold skip
   cases h : (List.range 24).find? _ with
