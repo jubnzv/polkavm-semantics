@@ -1,5 +1,5 @@
 /-
-Ψ on the spec model exits once its fuel exceeds `ξ·(|c| + 2) + |c| + 1`.
+Ψ on the spec model exits once its fuel exceeds `ϱ·(|c| + 2) + |c| + 1`.
 The fuel of `simFinal` never cuts 𝔛 short of x^final (GP pvm.tex:1007-1008).
 -/
 import Pvm.Spec.Model

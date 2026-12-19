@@ -114,13 +114,13 @@ def bcost (d : Isa) (p : Program) (pc : Addr) (t : Val) : Nat :=
   if t.toInt < 0 || trapOrUnlikelyAt p (d.nextPc p pc).toNat || trapOrUnlikelyAt p t.toNat then 1
   else 20
 
-/-- A row of the cost table (GP pvm.tex:1224-1231): č, ď and x̂ (GP pvm.tex:998). -/
+/-- A row of the cost table (GP pvm.tex:1224-1231): č, ď and x̌ (GP pvm.tex:998). -/
 structure Row where
   c : Nat
   d : Nat
   x : Units
 
-/-- (č, ď, x̂) (GP pvm.tex:1227-1231), ď by 𝔓 (GP pvm.tex:1140-1150) and 𝔓_S (GP pvm.tex:1152-1165); `𝔪 = 25` (GP pvm.tex:1170-1174). -/
+/-- (č, ď, x̌) (GP pvm.tex:1227-1231), ď by 𝔓 (GP pvm.tex:1140-1150) and 𝔓_S (GP pvm.tex:1152-1165); `𝔪 = 25` (GP pvm.tex:1170-1174). -/
 def row (d : Isa) (p : Program) (pc : Addr) (i : Instr) : Row :=
   let P (a b : Nat) := if (srcRegs i).any (dstRegs i).contains then a else b
   match i with

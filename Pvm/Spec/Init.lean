@@ -1,7 +1,7 @@
 /-
 Spec model — standard program initialization `Y` (GP pvm.tex:791-792, `sec:standardprograminit`).
 
-`Y(𝐩, 𝐚)` splits the JAM blob into metadata `m`, ro data `o`, rw data `w`, heap pages `z`, stack
+`Y(𝔧, 𝐚)` splits the JAM blob into metadata `m`, ro data `o`, rw data `w`, heap pages `z`, stack
 bytes `s` and the PVM blob (eq:jamblobformat, GP pvm.tex:805-806; eq:ramlayoutfits, GP pvm.tex:809-810), then lays out RAM
 (eq:memlayout, GP pvm.tex:813-845) and registers (eq:registers, GP pvm.tex:846-854).
 -/
@@ -64,7 +64,7 @@ def raInit : Nat := addrSpace - zoneSize                  -- 2^32 - 2^16 = 0xFFF
 def spInit : Nat := addrSpace - 2 * zoneSize - inputSize  -- 0xFEFE0000 (GP pvm.tex:849)
 def a0Init : Nat := addrSpace - zoneSize - inputSize      -- 0xFEFF0000 (GP pvm.tex:850)
 
-/-- `ω` at standard init (GP pvm.tex:846-854): R0=RA, R1=SP, R7=A0, R8=A1=|a|, all others 0. -/
+/-- `φ` at standard init (GP pvm.tex:846-854): R0=RA, R1=SP, R7=A0, R8=A1=|a|, all others 0. -/
 def stdInitRegs (argLen : Nat) : Reg → Val := fun r =>
   if r.val == 0 then BitVec.ofNat 64 raInit
   else if r.val == 1 then BitVec.ofNat 64 spInit
@@ -96,7 +96,7 @@ def stdInitAccess (sec : Sections) (args : Array UInt8) (pg : Addr) : Access :=
 def stdInitMem (sec : Sections) (args : Array UInt8) : Mem :=
   { value := stdInitValue sec args, access := stdInitAccess sec args }
 
-/-- `Y` (GP pvm.tex:794-804): the PVM blob, `ω` and `μ`, or `∅` (GP pvm.tex:812) when no unique split satisfies eq:jamblobformat (GP pvm.tex:805-806) and
+/-- `Y` (GP pvm.tex:794-804): the PVM blob, `φ` and `μ`, or `∅` (GP pvm.tex:812) when no unique split satisfies eq:jamblobformat (GP pvm.tex:805-806) and
     eq:ramlayoutfits (GP pvm.tex:809-810). `𝐚` is `𝔹_{:Z_I}`; a longer one is outside `Y`'s domain and gives `∅`. -/
 def Y (b args : Array UInt8) : Option (Array UInt8 × (Reg → Val) × Mem) := do
   guard (args.size ≤ inputSize)
@@ -104,7 +104,7 @@ def Y (b args : Array UInt8) : Option (Array UInt8 × (Reg → Val) × Mem) := d
   guard sec.fits
   pure (sec.code, stdInitRegs args.size, stdInitMem sec args)
 
-/-- `Y`'s `ω` and `μ` as a machine state at `initPc` (gas/charged come from Ψ_M, GP pvm.tex:867). -/
+/-- `Y`'s `φ` and `μ` as a machine state at `initPc` (gas/charged come from Ψ_M, GP pvm.tex:867). -/
 def stdInit (sec : Sections) (args : Array UInt8) (initPc : Addr) (gas : Int) : State :=
   { pc := initPc, gas := gas, charged := false,
     regs := stdInitRegs args.size, mem := stdInitMem sec args }

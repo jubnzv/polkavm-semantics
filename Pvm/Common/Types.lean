@@ -66,9 +66,9 @@ def Mem.read (m : Mem) (a n : Nat) : Array UInt8 :=
 /-- The Ψ machine configuration. The program blob is threaded separately (see `Program`). -/
 structure State where
   pc      : Addr        -- ı, an octet offset into the instruction data
-  gas     : Int         -- ξ (GP overview.tex:166-170), wider than ℕ_G; a charge that would take it below 0 is oog
+  gas     : Int         -- ϱ (GP overview.tex:166-170), wider than ℕ_G; a charge that would take it below 0 is oog
   charged : Bool        -- whether the current basic block's gas has been charged
-  regs    : Reg → Val   -- ω
+  regs    : Reg → Val   -- φ
   mem     : Mem         -- μ
   deriving Inhabited
 

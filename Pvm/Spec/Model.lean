@@ -22,7 +22,7 @@ open Pvm
   | (.cont, s') => (.cont, { s' with pc := d.nextPc p s.pc })
   | other       => other
 
-/-- ε, ı', ω', μ' of one instruction (GP pvm.tex:201-204). -/
+/-- ε, ı', φ', μ' of one instruction (GP pvm.tex:201-204). -/
 def exec (d : Isa) (p : Program) (instr : Instr) (s : State) : Exit × State :=
   match instr with
   -- ── Control flow & traps — set their own pc/exit ──────────────────────────
