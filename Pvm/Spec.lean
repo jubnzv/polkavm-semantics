@@ -5,6 +5,7 @@ import Pvm.Spec.ExecAlu
 import Pvm.Spec.ExecMem
 import Pvm.Spec.ExecControl
 import Pvm.Spec.Gas
+import Pvm.Spec.Converge
 import Pvm.Spec.Model
 import Pvm.Spec.Init
 import Pvm.Spec.Host
