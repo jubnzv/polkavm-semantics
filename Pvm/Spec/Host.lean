@@ -36,6 +36,16 @@ def growHeap {X : Type} (sec : Sections) (g : Int) (r : Reg → Val) (m : Mem) (
     (.cont, (fun i => if i = 7 then BitVec.ofNat 64 n else r i),
       { m with access := fun q => if a ≤ q.toNat ∧ q.toNat < n then .w else m.access q }, x)
 
+/-- GP pvm_invocations.tex:283-289: once `g` is paid the function's own results stand, the context included; short
+    of it nothing is left of the gas and nothing else changes. -/
+theorem charge_eq {X : Type} {cost : Nat} {g : Int} {r r' : Reg → Val} {m m' : Mem} {x x' : X} {e : HostExit} :
+    charge cost g r m x (e, r', m', x') =
+      if cost ≤ g then (e, g - cost, r', m', x') else (.oog, 0, r, m, x) := by
+  unfold charge
+  split <;> rename_i h
+  · rw [if_neg (Int.not_le.mpr h), Int.max_eq_right (by omega)]
+  · rw [if_pos (Int.not_lt.mp h)]
+
 theorem charge_gas {X : Type} {cost : Nat} {g : Int} {r : Reg → Val} {m : Mem} {x : X}
     {body : HostExit × (Reg → Val) × Mem × X} (h0 : 0 ≤ g) :
     0 ≤ (charge cost g r m x body).2.1 ∧ (charge cost g r m x body).2.1 ≤ g := by
