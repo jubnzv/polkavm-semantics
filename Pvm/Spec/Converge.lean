@@ -1,6 +1,6 @@
 /-
 The 𝔛 simulation (GP pvm.tex:1012-1025) reaches x^final within the fuel of `simFinal`: no step leaks or mints an
-execution unit, and every step lowers the potential `pot`.
+execution unit, and every step lowers the potential `pot`. It starts at most five entries a cycle (`start_limit`).
 -/
 import Pvm.Spec.Gas
 
@@ -520,5 +520,83 @@ theorem simFinal_converged {d : Isa} {p : Program} (hd : Fwd d p) (pc : Addr) :
   simp
   have : (p.code.size - pc.toNat + 1) * 106 ≤ (p.code.size + 1) * 106 := Nat.mul_le_mul_right _ (by omega)
   omega
+
+/-- Entries in EXE. Only 𝔛'' adds one and only 𝔛''' takes any away. -/
+def exes (x : Sim) : Nat := x.r.countP (·.s == some .exe)
+
+theorem exes_tot (x : Sim) : exes x = tot (fun e => if e.s == some .exe then 1 else 0) x.r.toList := by
+  unfold exes tot
+  rw [← Array.countP_toList]
+  induction x.r.toList with
+  | nil => rfl
+  | cons a l ih => rw [List.countP_cons, ih, List.map_cons, List.sum_cons]; omega
+
+theorem exes_ingest (d : Isa) (p : Program) (pc : Addr) (x : Sim) : exes (ingest d p pc x) = exes x := by
+  unfold ingest
+  dsimp only
+  split <;> simp [exes, Array.countP_map, Function.comp_def]
+
+theorem exes_start {x : Sim} {n : Nat} (hr : ready x = some n) : exes (start x n) = exes x + 1 := by
+  obtain ⟨a, ha, hs, -⟩ := ready_some hr
+  have := tot_modify (fun e => if e.s == some .exe then 1 else 0) (fun e => { e with s := some .exe })
+    x.r.toList n a (by simpa using ha)
+  rw [exes_tot, exes_tot]
+  simpa [start, hs] using this
+
+/-- Within a cycle each start takes one from `e`; the cycle ends with an entry still ready only at `e = 0`. -/
+theorem step_exes {d : Isa} {p : Program} {x y : Sim} (hs : simStep d p x = some y) :
+    y.c = x.c ∧ y.e + exes y = x.e + exes x ∨ y = tick x ∧ ∀ n, ready x = some n → x.e = 0 := by
+  unfold simStep at hs
+  dsimp only at hs
+  split at hs
+  · cases hs
+    refine .inl ⟨?_, ?_⟩
+    · unfold ingest; dsimp only; split <;> rfl
+    · rw [exes_ingest]; unfold ingest; dsimp only; split <;> rfl
+  · split at hs
+    · rename_i n hn
+      cases hs
+      obtain ⟨hr, he⟩ := Option.filter_eq_some_iff.mp hn
+      have he : 0 < x.e := by simpa using he
+      rw [exes_start hr]
+      exact .inl ⟨rfl, by simp only [start]; omega⟩
+    · rename_i hn
+      split at hs
+      · cases hs
+      · cases hs
+        refine .inr ⟨rfl, fun n hr => ?_⟩
+        have := hn n
+        rw [hr] at this
+        simpa using this
+
+theorem sim_exes (d : Isa) (p : Program) : ∀ (f : Nat) (x : Sim), x.c ≤ (sim d p f x).c ∧
+    ((sim d p f x).c = x.c → (sim d p f x).e + exes (sim d p f x) = x.e + exes x)
+  | 0, x => ⟨Nat.le_refl _, fun _ => rfl⟩
+  | f + 1, x => by
+    unfold sim
+    cases hs : simStep d p x with
+    | none => exact ⟨Nat.le_refl _, fun _ => rfl⟩
+    | some y =>
+      have ih := sim_exes d p f y
+      dsimp only
+      rcases step_exes hs with ⟨hc, he⟩ | ⟨rfl, -⟩
+      · exact ⟨by omega, fun h => by have := ih.2 (by omega); omega⟩
+      · have : (tick x).c = x.c + 1 := rfl
+        exact ⟨by omega, fun h => by omega⟩
+
+/-- At most five entries go from WAIT to EXE between two 𝔛''' (GP pvm.tex:929, GP pvm.tex:1019, GP pvm.tex:1120), and
+    the next 𝔛''' leaves a ready entry waiting only if exactly five did. -/
+theorem start_limit {d : Isa} {p : Program} {f : Nat} {x y : Sim} (hs : sim d p f (tick x) = y)
+    (hc : y.c = (tick x).c) :
+    exes y ≤ exes (tick x) + 5 ∧
+      (simStep d p y = some (tick y) → ready y ≠ none → exes y = exes (tick x) + 5) := by
+  subst hs
+  have h := (sim_exes d p f (tick x)).2 hc
+  have h5 : (tick x).e = 5 := rfl
+  refine ⟨by omega, fun ht hr => ?_⟩
+  obtain ⟨n, hn⟩ := Option.ne_none_iff_exists'.mp hr
+  rcases step_exes ht with ⟨h, -⟩ | ⟨-, h⟩
+  · exact absurd h (Nat.succ_ne_self _)
+  · have := h n hn; omega
 
 end Pvm.Spec.Converge
