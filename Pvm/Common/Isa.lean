@@ -1,5 +1,5 @@
 /-
-The ISA. Semantics, Ψ and gas see the encoding only through these five functions.
+The ISA. Semantics, Ψ and gas see the encoding only through these six functions.
 -/
 import Pvm.Common.Ast
 
@@ -16,5 +16,7 @@ structure Isa where
   isBlockStart    : Program → Nat → Bool
   /-- 𝔏 (GP pvm.tex:143-148). -/
   basicBlockStart : Program → Addr → Addr
+  /-- The octet is this ISA's opcode for `trap` or `unlikely`, as 𝔟 tests it (GP pvm.tex:1182). -/
+  trapOrUnlikely  : UInt8 → Bool
 
 end Pvm

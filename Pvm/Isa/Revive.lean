@@ -228,6 +228,7 @@ def isa : Isa where
   nextPc p pc     := pc + 1 + BitVec.ofNat 32 (skip p pc.toNat)  -- GP pvm.tex:202-204
   isBlockStart    := isBlockStart
   basicBlockStart := basicBlockStart
+  trapOrUnlikely x := x == 0  -- `op` has `trap` at 0 (GP pvm.tex:291-292) and no `unlikely`
 
 /-- deblob keeps `|c| ≤ Z_C` and `|j| ≤ Z_J` (GP pvm.tex:53). -/
 theorem deblob_caps {b : Array UInt8} {p : Program} (h : deblob b = some p) :

@@ -392,6 +392,7 @@ def isa : Isa where
   nextPc p pc     := pc + BitVec.ofNat 32 (if inS p pc.toNat then lam p pc.toNat else 1)
   isBlockStart    := isBlockStart
   basicBlockStart := basicBlockStart
+  trapOrUnlikely x := x == 0 || x == 2  -- `op`: `trap` at 0, `unlikely` at 2 (GP pvm.tex:291-296)
 
 theorem mem_walk {p : Program} {e : Nat} : ∀ {f s x : Nat}, x ∈ walk p e f s → x < e
   | 0, _, _, h => by simp [walk] at h

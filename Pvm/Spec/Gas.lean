@@ -2,7 +2,7 @@
 Spec model — gasCost, a simulated CPU pipeline (GP pvm.tex:939): ϱ^Δ (GP pvm.tex:1000-1010), the 𝔛 simulation (GP pvm.tex:1012-1025) over the cost tables (GP pvm.tex:1138).
 
 The GP tests `move_reg` (GP pvm.tex:1033) and T (GP pvm.tex:1068) on raw octets in its own numbering. These test the
-decoded instruction; an ı without one counts as `trap`. `𝔟` (GP pvm.tex:1182) tests raw octets as the GP does.
+decoded instruction; an ı without one counts as `trap`. `𝔟` (GP pvm.tex:1182) tests raw octets as the GP does, against the ISA's own opcodes for `trap` and `unlikely`.
 -/
 import Pvm.Common.Isa
 
@@ -103,15 +103,14 @@ def uM : Units := ⟨1, 0, 0, 1, 0⟩
 def uD : Units := ⟨1, 0, 0, 0, 1⟩
 
 /-- ζ_j ∈ {trap, unlikely} (GP pvm.tex:1182); ζ ≡ c ⌢ [0, 0, …] (GP pvm.tex:104-106). -/
-def trapOrUnlikelyAt (p : Program) (j : Nat) : Bool :=
-  let x := p.code[j]?.getD 0
-  x == 0 || x == 2
+def trapOrUnlikelyAt (d : Isa) (p : Program) (j : Nat) : Bool :=
+  d.trapOrUnlikely (p.code[j]?.getD 0)
 
 /-- 𝔟 (GP pvm.tex:1176-1190). GP 0.8.1 leaves ζ undefined at a target below 0; such a target costs 1,
     as graypaper#602 defines. `t` is ı plus a sign-extended offset of at most 4 octets, so it is below 0
     exactly when it is negative as a 64-bit integer. -/
 def bcost (d : Isa) (p : Program) (pc : Addr) (t : Val) : Nat :=
-  if t.toInt < 0 || trapOrUnlikelyAt p (d.nextPc p pc).toNat || trapOrUnlikelyAt p t.toNat then 1
+  if t.toInt < 0 || trapOrUnlikelyAt d p (d.nextPc p pc).toNat || trapOrUnlikelyAt d p t.toNat then 1
   else 20
 
 /-- A row of the cost table (GP pvm.tex:1224-1231): č, ď and x̌ (GP pvm.tex:998). -/
