@@ -247,6 +247,70 @@ theorem runHost_ne_host {X : Type} {p : Program} {fuel : Nat} {f : HostFn X} (h 
       all_goals simp
     | _ => simp
 
+/-- The host calls Ψ_H makes from `s` and `x`: the last one returned `ε` and left the machine in `t` with
+    context `y`; before the first these are `cont`, `s` and `x`. What `f` returns replaces ϱ, φ, μ and the
+    context. The charged flag stays as Ψ left it, and ı passes the `ecalli` on `cont` only (GP pvm.tex:768-780). -/
+inductive Called {X : Type} (p : Program) (fuel : Nat) (f : HostFn X) (s : State) (x : X) :
+    HostExit → State → X → Prop
+  | none : Called p fuel f s x .cont s x
+  | call {t u : State} {y z : X} {h : Val} {ε : HostExit} {g : Int} {r : Reg → Val} {m : Mem} :
+      Called p fuel f s x .cont t y → run p fuel t = (.host h, u) →
+      f h u.gas u.regs u.mem y = (ε, g, r, m, z) →
+      Called p fuel f s x ε
+        { pc := if ε = .cont then M.isa.nextPc p u.pc else u.pc, gas := g, charged := u.charged,
+          regs := r, mem := m } z
+
+theorem runHost_called {X : Type} {p : Program} {fuel : Nat} {f : HostFn X} {s t : State} {x y : X}
+    {ε : HostExit} (hc : Called p fuel f s x ε t y) (hε : ε = .cont) (n : Nat) :
+    ∃ k, runHost p fuel f k s x = runHost p fuel f n t y := by
+  induction hc generalizing n with
+  | none => exact ⟨n, rfl⟩
+  | call _ hr hf ih =>
+    subst hε
+    obtain ⟨k, hk⟩ := ih rfl (n + 1)
+    exact ⟨k, by rw [hk, runHost]; simp only [hr, hf, if_true]⟩
+
+/-- Ψ_H (GP pvm.tex:767-780) ends as Ψ does from where the last host call left the machine, or, if that call
+    returned `panic` or `oog`, right there. Either way the context is the one that call left. -/
+theorem runHost_iff {X : Type} {p : Program} {fuel : Nat} {f : HostFn X} {s t : State} {x y : X}
+    {e : Exit} (he : e ≠ .cont) :
+    (∃ n, runHost p fuel f n s x = (e, t, y)) ↔
+      (∃ u, Called p fuel f s x .cont u y ∧ run p fuel u = (e, t) ∧ ∀ h, e ≠ .host h) ∨
+      (e = .panic ∧ Called p fuel f s x .panic t y) ∨ (e = .oog ∧ Called p fuel f s x .oog t y) := by
+  constructor
+  · rintro ⟨n, hn⟩
+    obtain ⟨s', x', hc, h⟩ : ∃ s' x', Called p fuel f s x .cont s' x' ∧
+      runHost p fuel f n s' x' = (e, t, y) := ⟨s, x, .none, hn⟩
+    clear hn
+    induction n generalizing s' x' with
+    | zero => cases h; exact absurd rfl he
+    | succ n ih =>
+      have hh := fun i => runHost_ne_host (p := p) (fuel := fuel) (f := f) i (n + 1) s' x'
+      rw [h] at hh
+      unfold runHost at h
+      rcases hr : run p fuel s' with ⟨e', u⟩
+      rw [hr] at h
+      cases e' with
+      | host i =>
+        dsimp only at h
+        rcases hf : f i u.gas u.regs u.mem x' with ⟨_ | _ | _, g, r, m, z⟩ <;> rw [hf] at h <;>
+          have hk := hc.call hr hf
+        · exact ih _ _ hk h
+        · cases h; exact .inr (.inl ⟨rfl, hk⟩)
+        · cases h; exact .inr (.inr ⟨rfl, hk⟩)
+      | _ => cases h; exact .inl ⟨s', hc, hr, hh⟩
+  · rintro (⟨u, hc, hr, hh⟩ | ⟨rfl, hc⟩ | ⟨rfl, hc⟩)
+    · obtain ⟨k, hk⟩ := runHost_called hc rfl 1
+      refine ⟨k, hk.trans ?_⟩
+      unfold runHost
+      rw [hr]
+      cases e <;> simp_all
+    all_goals
+      cases hc with
+      | call hc hr hf =>
+        obtain ⟨k, hk⟩ := runHost_called hc rfl 1
+        exact ⟨k, by rw [hk, runHost]; simp only [hr, hf]; rfl⟩
+
 /-- Ψ_M (GP pvm.tex:859-883) with `y` for `Y`; `none` means `fuel` or `calls` ran out. -/
 def runArgs {X : Type} (deblob : Array UInt8 → Option Program)
     (y : Array UInt8 → Array UInt8 → Option (Array UInt8 × (Reg → Val) × Mem))
@@ -266,6 +330,33 @@ def runArgs {X : Type} (deblob : Array UInt8 → Option Program)
         let n := (s.reg 8).toNat
         some (gas - s.gas, .ok (if s.mem.readable o n then s.mem.read o n else #[]), x')
       | (_, s, x') => some (gas - s.gas, .panic, x')
+
+/-- `R` of Ψ_M (GP pvm.tex:869-878): whatever the exit, `u` is the gas Ψ_H used and the context is the one it
+    ends with. -/
+theorem runArgs_iff {X : Type} {deblob : Array UInt8 → Option Program}
+    {y : Array UInt8 → Array UInt8 → Option (Array UInt8 × (Reg → Val) × Mem)}
+    {b c a : Array UInt8} {pc : Addr} {gas : Nat} {f : HostFn X} {x x' : X} {fuel calls : Nat}
+    {r : Reg → Val} {m : Mem} {p : Program} {u : Int} {o : Output}
+    (hy : y b a = some (c, r, m)) (hd : deblob c = some p) :
+    runArgs deblob y b pc gas a f x fuel calls = some (u, o, x') ↔
+      ∃ e s, runHost p fuel f calls { pc, gas, charged := false, regs := r, mem := m } x = (e, s, x') ∧
+        u = gas - s.gas ∧
+        (e = .oog ∧ o = .oog ∨
+         e = .halt ∧ o = .ok (if s.mem.readable (s.reg 7).toNat (s.reg 8).toNat
+           then s.mem.read (s.reg 7).toNat (s.reg 8).toNat else #[]) ∨
+         (e = .panic ∨ ∃ q, e = .fault q) ∧ o = .panic) := by
+  unfold runArgs
+  simp only [hy, hd]
+  rcases hr : runHost p fuel f calls { pc, gas, charged := false, regs := r, mem := m } x with ⟨e, s, z⟩
+  constructor
+  · intro h
+    cases e with
+    | cont => cases h
+    | host i => exact absurd (congrArg Prod.fst hr) (runHost_ne_host i _ _ _)
+    | _ => cases h; exact ⟨_, _, rfl, rfl, by simp⟩
+  · rintro ⟨_, _, h, rfl, h'⟩
+    cases h
+    rcases h' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl | ⟨q, rfl⟩, rfl⟩ <;> rfl
 
 section Gas
 variable {p : Program} (hx : ∀ i s, (M.exec p i s).2.gas = s.gas)
