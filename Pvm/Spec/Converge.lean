@@ -584,8 +584,8 @@ theorem sim_exes (d : Isa) (p : Program) : ∀ (f : Nat) (x : Sim), x.c ≤ (sim
       · have : (tick x).c = x.c + 1 := rfl
         exact ⟨by omega, fun h => by omega⟩
 
-/-- At most five entries go from WAIT to EXE between two 𝔛''' (GP pvm.tex:929, GP pvm.tex:1019, GP pvm.tex:1120), and
-    the next 𝔛''' leaves a ready entry waiting only if exactly five did. -/
+/-- At most five entries go from WAIT to EXE between two 𝔛''' (GP pvm.tex:1019, GP pvm.tex:1120), and the next
+    𝔛''' leaves a ready entry waiting only if exactly five did. -/
 theorem start_limit {d : Isa} {p : Program} {f : Nat} {x y : Sim} (hs : sim d p f (tick x) = y)
     (hc : y.c = (tick x).c) :
     exes y ≤ exes (tick x) + 5 ∧
