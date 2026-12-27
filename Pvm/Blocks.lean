@@ -44,33 +44,6 @@ theorem find_last {w : Nat → Bool} : ∀ {l : List Nat}, l.Pairwise (· < ·) 
         · exact ha
         · exact ih j hj
 
-theorem findSome_last {g : Nat → Option Nat} : ∀ {n : Nat},
-    match (List.range n).reverse.findSome? g with
-    | some m => ∃ k, k < n ∧ g k = some m ∧ ∀ q, k < q → q < n → g q = none
-    | none => ∀ q, q < n → g q = none
-  | 0 => by simp
-  | n + 1 => by
-    have ih := findSome_last (g := g) (n := n)
-    rw [List.range_succ, List.reverse_append, List.reverse_singleton, List.singleton_append, List.findSome?_cons]
-    cases hn : g n with
-    | some m => exact ⟨n, Nat.lt_succ_self n, hn, fun q h1 h2 => by omega⟩
-    | none =>
-      dsimp only
-      cases hl : (List.range n).reverse.findSome? g with
-      | some m =>
-        rw [hl] at ih
-        obtain ⟨k, hk, hg, h⟩ := ih
-        refine ⟨k, by omega, hg, fun q h1 h2 => ?_⟩
-        rcases Nat.lt_succ_iff_lt_or_eq.mp h2 with h2 | rfl
-        · exact h q h1 h2
-        · exact hn
-      | none =>
-        rw [hl] at ih
-        intro q h2
-        rcases Nat.lt_succ_iff_lt_or_eq.mp h2 with h2 | rfl
-        · exact ih q h2
-        · exact hn
-
 namespace Revive
 
 theorem inT_lt {p : Program} {n : Nat} (h : inT p n = true) : n < p.code.size := by
@@ -218,84 +191,66 @@ theorem chain_sorted {p : Program} {b : Nat} : (chain p b).Pairwise (· < ·) :=
       · exact .nil
   exact this (Nat.le_refl b)
 
-theorem fits_end {p : Program} {s : Nat} (h : fits p s = true) : s + len p s ≤ blockEnd p s := by
-  unfold fits at h
-  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-  omega
-
-/-- ϖ = ({ b < n : b ≡ 0 (mod B) } ∪ { s + L(s) : s ∈ V ∧ r(s) ∈ T }) ∩ V. -/
+/-- ϖ = { b < n : b ≡ 0 (mod B) } ∪ { s + λ(s) < n : s ∈ S ∧ I(s) ∈ T }. -/
 theorem isBlockStart_iff {p : Program} {j : Nat} :
     isBlockStart p j = true ↔
-      ((j < p.code.size ∧ j % B = 0) ∨ ∃ s, inV p s = true ∧ inT p s = true ∧ j = s + len p s) ∧
-        inV p j = true := by
+      j < p.code.size ∧ (j % B = 0 ∨ ∃ s, S p s ∧ (instr p s).isTerminator = true ∧ j = s + lam p s) := by
   unfold isBlockStart
   simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.any_eq_true]
   constructor
-  · rintro ⟨hj, h | ⟨s, hs, ⟨hf, ht⟩, he⟩⟩
-    · have := inS_lt (Bool.and_eq_true _ _ ▸ hj).1
-      exact ⟨.inl ⟨by unfold blockEnd at this; omega, h⟩, hj⟩
-    · refine ⟨.inr ⟨s, ?_, ht, he.symm⟩, hj⟩
-      unfold inV inS
-      rw [(mem_chain (by simp only [B]; omega) hs).2.1, List.contains_iff_mem.mpr hs, hf]; rfl
-  · rintro ⟨⟨-, h⟩ | ⟨s, hs, ht, he⟩, hj⟩
-    · exact ⟨hj, .inl h⟩
-    · refine ⟨hj, ?_⟩
-      by_cases h0 : j % B = 0
-      · exact .inl h0
-      · unfold inV at hs
-        simp only [Bool.and_eq_true] at hs
-        have h1 := fits_end hs.2
-        have h2 := len_pos p s
-        refine .inr ⟨s, ?_, ⟨hs.2, ht⟩, he.symm⟩
-        rw [show j - j % B = s - s % B by simp only [blockEnd, B] at *; omega]
-        exact List.contains_iff_mem.mp hs.1
+  · rintro ⟨hj, h⟩
+    refine ⟨by have := inS_lt hj; unfold blockEnd at this; omega, h.imp_right ?_⟩
+    rintro ⟨s, hs, ht, he⟩
+    refine ⟨s, inS_iff.mp ?_, ht, he.symm⟩
+    unfold inS
+    rw [(mem_chain (by simp only [B]; omega) hs).2.1]
+    exact List.contains_iff_mem.mpr hs
+  · rintro ⟨hn, h⟩
+    by_cases h0 : j % B = 0
+    · exact ⟨inS_iff.mpr (.base h0 hn), .inl h0⟩
+    · obtain ⟨s, hs, ht, he⟩ := h.resolve_left h0
+      have h1 := inS_lt (inS_iff.mpr hs)
+      have h2 := lam_pos h1
+      have h3 : s + lam p s < blockEnd p s := by simp only [lam, blockEnd, B] at *; omega
+      refine ⟨inS_iff.mpr (he ▸ .step hs h3), .inr ⟨s, ?_, ht, he.symm⟩⟩
+      rw [show j - j % B = s - s % B by simp only [blockEnd, B] at *; omega]
+      exact List.contains_iff_mem.mp (inS_iff.mpr hs)
 
 /-- 𝔏 (GP pvm.tex:143-148). -/
 theorem basicBlockStart_last (p : Program) (pc : Addr) :
     IsLast (isBlockStart p) pc.toNat (basicBlockStart p pc).toNat := by
   have hp := pc.isLt
-  have hB : ∀ k, k * B % B = 0 := fun k => Nat.mul_mod_left k B
-  have hf : ∀ k, match ((chain p (k * B)).filter (· ≤ pc.toNat)).reverse.find? (isBlockStart p) with
-      | some m => (m ∈ chain p (k * B) ∧ m ≤ pc.toNat) ∧ isBlockStart p m = true ∧
-          ∀ j ∈ chain p (k * B), j ≤ pc.toNat → isBlockStart p j = true → j ≤ m
-      | none => ∀ j ∈ chain p (k * B), j ≤ pc.toNat → isBlockStart p j = false := fun k => by
-    have h := find_last (w := isBlockStart p) ((chain_sorted (p := p) (b := k * B)).filter (· ≤ pc.toNat))
-    split at h <;> simpa [List.mem_filter] using h
-  have hm : ∀ j, isBlockStart p j = true → j ≤ pc.toNat →
-      j / B < (min (pc.toNat + 1) p.code.size + B - 1) / B ∧ j ∈ chain p (j / B * B) := fun j hj hl => by
-    have hs := (Bool.and_eq_true _ _ ▸ (isBlockStart_iff.mp hj).2).1
-    have h1 := inS_lt hs
-    unfold inS at hs
-    rw [show j - j % B = j / B * B by simp only [B]; omega] at hs
-    exact ⟨by simp only [blockEnd, B] at *; omega, List.contains_iff_mem.mp hs⟩
-  have h := findSome_last (n := (min (pc.toNat + 1) p.code.size + B - 1) / B)
-    (g := fun k => ((chain p (k * B)).filter (· ≤ pc.toNat)).reverse.find? (isBlockStart p))
   unfold basicBlockStart
   dsimp only
+  generalize hi : min pc.toNat (p.code.size - 1) = i
+  have hb : (i - i % B) % B = 0 := by simp only [B]; omega
+  have hm : ∀ j, isBlockStart p j = true → j ≤ pc.toNat → i - i % B ≤ j →
+      j ∈ (chain p (i - i % B)).filter (· ≤ i) := fun j hj hl hg => by
+    have hn := (isBlockStart_iff.mp hj).1
+    have hs := (Bool.and_eq_true _ _ ▸ hj).1
+    unfold inS at hs
+    rw [show j - j % B = i - i % B by simp only [B] at *; omega] at hs
+    exact List.mem_filter.mpr ⟨List.contains_iff_mem.mp hs, decide_eq_true (by omega)⟩
+  have h := find_last (w := isBlockStart p) ((chain_sorted (p := p) (b := i - i % B)).filter (· ≤ i))
   rw [BitVec.toNat_ofNat]
   split at h
-  · rename_i m hs
-    obtain ⟨k, hk, hg, hn⟩ := h
-    have h1 := hf k
-    rw [hg] at h1
-    rw [hs, Option.getD_some, Nat.mod_eq_of_lt (by omega)]
-    refine .inl ⟨h1.2.1, h1.1.2, fun j hj hl => ?_⟩
-    obtain ⟨h2, h3⟩ := hm j hj hl
-    rcases Nat.lt_trichotomy (j / B) k with h4 | h4 | h4
-    · have := (mem_chain (hB k) h1.1.1).1
-      simp only [B] at *
-      omega
-    · exact h1.2.2 j (h4 ▸ h3) hl hj
-    · have h5 := hf (j / B)
-      rw [hn _ h4 h2] at h5
-      rw [h5 j h3 hl] at hj; cases hj
-  · rename_i hs
-    rw [hs]
+  · rename_i m hf
+    obtain ⟨h1, h2, h3⟩ := h
+    obtain ⟨h4, h5⟩ := List.mem_filter.mp h1
+    have h5 := of_decide_eq_true h5
+    have h6 := (mem_chain hb h4).1
+    rw [hf, Option.getD_some, Nat.mod_eq_of_lt (by omega)]
+    refine .inl ⟨h2, by omega, fun j hj hl => ?_⟩
+    by_cases hg : i - i % B ≤ j
+    · exact h3 j (hm j hj hl hg) hj
+    · omega
+  · rename_i hf
+    rw [hf]
     refine .inr ⟨rfl, fun j hj hl => ?_⟩
-    obtain ⟨h2, h3⟩ := hm j hj hl
-    have h5 := hf (j / B)
-    rw [h _ h2] at h5
-    rw [h5 j h3 hl] at hj; cases hj
+    have hn := (isBlockStart_iff.mp hj).1
+    have hw : isBlockStart p (i - i % B) = true := isBlockStart_iff.mpr ⟨by omega, .inl hb⟩
+    rw [h _ (hm _ hw (by omega) (Nat.le_refl _))] at hw
+    cases hw
 
 end L64
 end Pvm

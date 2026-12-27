@@ -10,11 +10,11 @@ Length: L(ı) = o(ı) + A(r(ı)), with A(r) from `op` and 0 for r ∉ U.
 Macro block of ı: from b(ı) = ı − (ı mod B) to e(ı) = min(b(ı) + B, n).
 Instruction starts S: in every macro block [b, e), s₀ = b and s_{m+1} = s_m + λ(s_m) while
   s_m < e, where λ(s) = min(L(s), e(s) − s).
-Valid instructions: V = { s ∈ S : r(s) ∈ U ∧ (s + L(s) < e(s) ∨ (s + L(s) = e(s) ∧ r(s) ∈ T)) }.
-Block starts: ϖ = ({ b < n : b ≡ 0 (mod B) } ∪ { s + L(s) : s ∈ V ∧ r(s) ∈ T }) ∩ V.
-𝔏(ı) = max(j ∈ ϖ : j ≤ ı) (GP pvm.tex:143-148), and 0 when there is no such j.
-decode(ı) = none for ı ∉ V; otherwise the mnemonic of r(ı), read with its GP operand group from
-  ı + o(ı) with ℓ = A(r(ı)).
+Instructions: for s ∈ S, I(s) is the mnemonic of r(s), read with its GP operand group from s + o(s) with
+  ℓ = A(r(s)), if r(s) ∈ U ∧ (s + L(s) < e(s) ∨ (s + L(s) = e(s) ∧ r(s) ∈ T)); otherwise I(s) = trap.
+Block starts: ϖ = { b < n : b ≡ 0 (mod B) } ∪ { s + λ(s) < n : s ∈ S ∧ I(s) ∈ T }.
+𝔏(ı) = max(j ∈ ϖ : j ≤ ı) (GP pvm.tex:143-148), and 0 for n = 0.
+decode(ı) = I(ı) for ı ∈ S, and none otherwise.
 nextPc(ı) = ı + λ(ı) for ı ∈ S, and ı + 1 otherwise.
 Every program is valid: GP 0.8.1 has no v_blob for this encoding.
 -/
@@ -357,34 +357,28 @@ def inS (p : Program) (i : Nat) : Bool := (chain p (i - i % B)).contains i
 def site (p : Program) (i : Nat) : Site :=
   let (r, o) := opc p i; { i := i, a := i + o, l := (op r).1 }
 
-/-- The instruction with opcode r(ı). -/
+/-- The instruction with opcode r(ı); none for r(ı) ∉ U. -/
 def ins (p : Program) (i : Nat) : Option Instr := (op (opc p i).1).2.map (· p (site p i))
 
-/-- r(s) ∈ T (GP pvm.tex:110-134). -/
-def inT (p : Program) (s : Nat) : Bool := (ins p s).any Instr.isTerminator
+/-- s + L(s) < e(s), or s + L(s) = e(s) and `i` is in T (GP pvm.tex:110-134). -/
+def fits (p : Program) (s : Nat) (i : Instr) : Bool :=
+  s + len p s < blockEnd p s || s + len p s == blockEnd p s && i.isTerminator
 
-/-- s ∈ V for s ∈ S. -/
-def fits (p : Program) (s : Nat) : Bool :=
-  (ins p s).isSome &&
-    (s + len p s < blockEnd p s || s + len p s == blockEnd p s && inT p s)
-
-/-- ı ∈ V. -/
-def inV (p : Program) (i : Nat) : Bool := inS p i && fits p i
+/-- I(s) for s ∈ S. -/
+def instr (p : Program) (s : Nat) : Instr := ((ins p s).filter (fits p s)).getD .trap
 
 def decode (p : Program) (pc : Addr) : Option Instr :=
-  if inV p pc.toNat then ins p pc.toNat else none
+  if inS p pc.toNat then some (instr p pc.toNat) else none
 
-/-- ϖ; s ∈ V ends within its macro block. -/
+/-- ϖ; s + λ(s) stays within the macro block of s or is the next multiple of B. -/
 def isBlockStart (p : Program) (j : Nat) : Bool :=
-  inV p j && (j % B == 0 || (chain p (j - j % B)).any fun s =>
-    fits p s && inT p s && s + len p s == j)
+  inS p j && (j % B == 0 || (chain p (j - j % B)).any fun s =>
+    (instr p s).isTerminator && s + lam p s == j)
 
-/-- 𝔏 (GP pvm.tex:143-148). -/
+/-- 𝔏 (GP pvm.tex:143-148); a multiple of B below n is in ϖ, so the last macro block up to ı has it. -/
 def basicBlockStart (p : Program) (pc : Addr) : Addr :=
-  let i := pc.toNat
-  let blocks := (List.range ((min (i + 1) p.code.size + B - 1) / B)).reverse
-  BitVec.ofNat 32 ((blocks.findSome? fun k =>
-    ((chain p (k * B)).filter (· ≤ i)).reverse.find? (isBlockStart p)).getD 0)
+  let i := min pc.toNat (p.code.size - 1)
+  BitVec.ofNat 32 ((((chain p (i - i % B)).filter (· ≤ i)).reverse.find? (isBlockStart p)).getD 0)
 
 def isa : Isa where
   valid _         := true
@@ -414,8 +408,8 @@ theorem decode_lt {p : Program} {pc : Addr} {i : Instr} (h : decode p pc = some 
     pc.toNat < p.code.size := by
   unfold decode at h
   split at h
-  · rename_i hv
-    have := inS_lt (Bool.and_eq_true _ _ ▸ hv).1
+  · rename_i hs
+    have := inS_lt hs
     simp only [blockEnd] at this
     omega
   · simp at h
@@ -429,8 +423,7 @@ theorem nextPc_gt {p : Program} {pc : Addr} {i : Instr} (h : decode p pc = some 
     (hc : p.code.size < 2 ^ 32) : pc.toNat < (isa.nextPc p pc).toNat := by
   unfold decode at h
   split at h
-  · rename_i hv
-    have hs := (Bool.and_eq_true _ _ ▸ hv).1
+  · rename_i hs
     have h1 := inS_lt hs
     have := len_pos p pc.toNat
     simp only [isa, hs, if_true, BitVec.toNat_add, BitVec.toNat_ofNat, lam]
