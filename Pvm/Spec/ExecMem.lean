@@ -1,5 +1,5 @@
 /-
-Spec model — loads/stores and ε^μ (GP pvm.tex:172-182), with the `< 2^16 ⇒ panic` rule (GP pvm.tex:170).
+Spec model — loads/stores and ε^μ (GP pvm.tex:172-182), an index below 2^16 being always inaccessible (GP pvm.tex:170).
 On fault/panic the PRIOR state is returned. On `cont` the Model advances the pc.
 -/
 import Pvm.Common.Ast
@@ -15,7 +15,7 @@ def isReadable : Access → Bool | .r => true | .w => true | .inaccessible => fa
 def isWritable : Access → Bool | .w => true | _ => false
 
 -- GP pvm.tex:170 (and the TODO #446 at GP pvm.tex:3): an index below 2^16 is ALWAYS inaccessible,
--- regardless of the page tag, so it lands in 𝐱 and, being lowest, forces a panic.
+-- regardless of the page tag. It panics only if it is min(𝐱), taken before mod 2^32 (graypaper#603).
 -- GP pvm.tex:180: μ is CYCLIC (μ^↺), so the constituent indices 𝐫/𝐰 are RAW (unwrapped) naturals
 -- {A, A+1, …} (A+i may reach 2^32). Accessibility is looked up at the cyclic address (x mod 2^32),
 -- but the index kept in 𝐱 is the RAW x — `min(𝐱)` is over raw indices, reduced mod 2^32 only at the
