@@ -194,7 +194,8 @@ theorem chain_sorted {p : Program} {b : Nat} : (chain p b).Pairwise (· < ·) :=
 /-- ϖ = { b < n : b ≡ 0 (mod B) } ∪ { s + λ(s) < n : s ∈ S ∧ I(s) ∈ T }. -/
 theorem isBlockStart_iff {p : Program} {j : Nat} :
     isBlockStart p j = true ↔
-      j < p.code.size ∧ (j % B = 0 ∨ ∃ s, S p s ∧ (instr p s).isTerminator = true ∧ j = s + lam p s) := by
+      j < p.code.size ∧
+        (j % B = 0 ∨ ∃ s, S p s ∧ (instr p s).any Instr.isTerminator = true ∧ j = s + lam p s) := by
   unfold isBlockStart
   simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.any_eq_true]
   constructor

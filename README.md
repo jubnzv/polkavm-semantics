@@ -13,7 +13,7 @@ Deliberately simplified or omitted:
 * **Program validation** – none for Latest64: GP 0.8.1 defines no container or `v_blob` for it, so an instruction that is unassigned or does not fit is a `trap`.
 * **Host functions** – only `grow_heap`.
 * **Execution** – fuel-bounded; `cont` means fuel ran out.
-* **`memset`, `sbrk`** – not modelled.
+* **`memset`, `sbrk`** – not modelled: only their length is decoded, and executing one panics.
 
 ## Departures from the Graypaper
 * `𝔛` tests decoded instructions, not the GP's opcode octets; no valid instruction counts as `trap`.

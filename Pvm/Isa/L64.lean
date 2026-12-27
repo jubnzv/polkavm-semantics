@@ -3,18 +3,20 @@ Latest64: the GP operand groups (GP pvm.tex:276) on an encoding that GP 0.8.1 do
 below. `Program.bitmask` is unused.
 
 c = `Program.code`, n = |c|, ζ = c ⌢ [0, 0, …] (GP pvm.tex:104-106), B = 1024, U = the domain of `op`,
-T = the opcodes in U whose mnemonic is in GP T (GP pvm.tex:110-134).
+T = the opcodes in U whose mnemonic is in GP T (GP pvm.tex:110-134). `sbrk` (509) and `memset` (510) are
+assigned but not in U: GP 0.8.1 does not define them, and only their length is given here.
 
 Opcode: c_ı = 255 ⇒ r(ı) = 255 + ζ_{ı+1}, o(ı) = 2; otherwise r(ı) = c_ı, o(ı) = 1.
-Length: L(ı) = o(ı) + A(r(ı)), with A(r) from `op` and 0 for r ∉ U.
+Length: L(ı) = o(ı) + A(r(ı)), with A(r) from `op` for r ∈ U, A(509) = 1, and 0 for any other r.
 Macro block of ı: from b(ı) = ı − (ı mod B) to e(ı) = min(b(ı) + B, n).
 Instruction starts S: in every macro block [b, e), s₀ = b and s_{m+1} = s_m + λ(s_m) while
   s_m < e, where λ(s) = min(L(s), e(s) − s).
 Instructions: for s ∈ S, I(s) is the mnemonic of r(s), read with its GP operand group from s + o(s) with
-  ℓ = A(r(s)), if r(s) ∈ U ∧ (s + L(s) < e(s) ∨ (s + L(s) = e(s) ∧ r(s) ∈ T)); otherwise I(s) = trap.
+  ℓ = A(r(s)), if r(s) ∈ U ∧ (s + L(s) < e(s) ∨ (s + L(s) = e(s) ∧ r(s) ∈ T)); I(s) is undefined if
+  r(s) ∈ {509, 510} ∧ s + L(s) < e(s); otherwise I(s) = trap.
 Block starts: ϖ = { b < n : b ≡ 0 (mod B) } ∪ { s + λ(s) < n : s ∈ S ∧ I(s) ∈ T }.
 𝔏(ı) = max(j ∈ ϖ : j ≤ ı) (GP pvm.tex:143-148), and 0 for n = 0.
-decode(ı) = I(ı) for ı ∈ S, and none otherwise.
+decode(ı) = I(ı) for ı ∈ S where I(ı) is defined, and none otherwise.
 nextPc(ı) = ı + λ(ı) for ı ∈ S, and ı + 1 otherwise.
 Every program is valid: GP 0.8.1 has no v_blob for this encoding.
 -/
@@ -333,8 +335,14 @@ def op : Nat → Nat × Op
   | 313 => (10, gRRII .loadImmJumpInd)      -- GP pvm.tex:624-628
   | _   => (0, none)
 
+/-- A(r) of `sbrk` and `memset`. -/
+def ext : Nat → Option Nat
+  | 509 => some 1
+  | 510 => some 0
+  | _   => none
+
 /-- L(ı). -/
-def len (p : Program) (i : Nat) : Nat := let (r, o) := opc p i; o + (op r).1
+def len (p : Program) (i : Nat) : Nat := let (r, o) := opc p i; o + (ext r).getD (op r).1
 
 /-- e(ı). -/
 def blockEnd (p : Program) (i : Nat) : Nat := min (i - i % B + B) p.code.size
@@ -364,16 +372,18 @@ def ins (p : Program) (i : Nat) : Option Instr := (op (opc p i).1).2.map (· p (
 def fits (p : Program) (s : Nat) (i : Instr) : Bool :=
   s + len p s < blockEnd p s || s + len p s == blockEnd p s && i.isTerminator
 
-/-- I(s) for s ∈ S. -/
-def instr (p : Program) (s : Nat) : Instr := ((ins p s).filter (fits p s)).getD .trap
+/-- I(s) for s ∈ S; none where it is undefined. -/
+def instr (p : Program) (s : Nat) : Option Instr :=
+  if (ext (opc p s).1).isSome && s + len p s < blockEnd p s then none
+  else some (((ins p s).filter (fits p s)).getD .trap)
 
 def decode (p : Program) (pc : Addr) : Option Instr :=
-  if inS p pc.toNat then some (instr p pc.toNat) else none
+  if inS p pc.toNat then instr p pc.toNat else none
 
 /-- ϖ; s + λ(s) stays within the macro block of s or is the next multiple of B. -/
 def isBlockStart (p : Program) (j : Nat) : Bool :=
   inS p j && (j % B == 0 || (chain p (j - j % B)).any fun s =>
-    (instr p s).isTerminator && s + lam p s == j)
+    (instr p s).any Instr.isTerminator && s + lam p s == j)
 
 /-- 𝔏 (GP pvm.tex:143-148); a multiple of B below n is in ϖ, so the last macro block up to ı has it. -/
 def basicBlockStart (p : Program) (pc : Addr) : Addr :=
@@ -416,7 +426,7 @@ theorem decode_lt {p : Program} {pc : Addr} {i : Instr} (h : decode p pc = some 
 
 theorem len_pos (p : Program) (i : Nat) : 1 ≤ len p i := by
   have : 1 ≤ (opc p i).2 := by unfold opc; split <;> simp
-  show 1 ≤ (opc p i).2 + (op (opc p i).1).1
+  show 1 ≤ (opc p i).2 + (ext (opc p i).1).getD (op (opc p i).1).1
   omega
 
 theorem nextPc_gt {p : Program} {pc : Addr} {i : Instr} (h : decode p pc = some i)
