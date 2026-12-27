@@ -17,7 +17,7 @@ Deliberately simplified or omitted:
 
 ## Departures from the Graypaper
 * `𝔛` tests decoded instructions, not the GP's opcode octets; no valid instruction counts as `trap`.
-* An index below `2^16` always panics, as the prose says (see [graypaper#446](https://github.com/gavofyork/graypaper/issues/446)).
+* An index below `2^16` is always inaccessible, as the prose says (see [graypaper#446](https://github.com/gavofyork/graypaper/issues/446)), but it panics only if it is the lowest inaccessible index before `mod 2^32` (see [graypaper#603](https://github.com/gavofyork/graypaper/pull/603)).
 * `𝔟` costs `1` for a branch target below `0`, which GP 0.8.1 leaves undefined (see [graypaper#602](https://github.com/gavofyork/graypaper/pull/602)).
 * `𝔏` returns `0` when no block start is at or below `pc`.
 * `Y` gives `∅` for `|a| > Z_I`, outside its domain.
